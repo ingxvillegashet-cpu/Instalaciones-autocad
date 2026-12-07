@@ -11,6 +11,8 @@ trabajen sobre el mismo código.
 | `estructural/` | Plantilla estructural GV2B (DXF para guardar como .dwt) y el script que la genera. |
 
 ## Reglas para todos los proyectos
+- **Antes de dibujar o calcular en una obra, leer `ESTANDARES.md`:** las reglas de dibujo y cálculo que XAVIER
+  ya decidió (trazo de tuberías, rótulos, bombas, calentadores, estructural).
 - **Nada del modelador 3D (ACIS/ASM):** en el AutoCAD de XAVIER truena. Sin 3DSOLID, REGION, BODY, SURFACE;
   sin BOX, CYLINDER, EXTRUDE, PRESSPULL, REVOLVE, SWEEP, LOFT, UNION/SUBTRACT/INTERSECT, REGION, SLICE,
   SECTION, MASSPROP ni BOUNDARY como región.
