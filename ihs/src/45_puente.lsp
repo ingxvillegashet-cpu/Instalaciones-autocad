@@ -837,6 +837,8 @@ Consumo diario del dibujo: " (nth 1 l) " L/día."))))
           (if (ihs:pz-sel-agua *ihs-pz-sel*)
             (ihs:zona-datos zona)
             (princ "\nLa selección no tiene agua fría ni caliente: no se piden dotación ni cisterna."))))))
+  ;; API: zona por handles (opción "seleccion"), con sus datos de dotación sin preguntar
+  (if (and *ihs-api* (ihs:api-opc "seleccion" nil)) (progn (ihs:api-zona) (setq zona *ihs-pz-zona*)))
   (if (not (ihs:pz-revisar-ids)) (exit))
   (if (not nivs)
     (princ "\nSin marcos de planta (IHSNIVELES): todo se calcula como un solo nivel con base en 0,0."))

@@ -18,7 +18,7 @@
 ;;;  Nada de este archivo usa el modelador 3D (sin sólidos, regiones ni superficies).
 ;;; ===========================================================================
 
-(setq *ihs-api-ver* "1.3")
+(setq *ihs-api-ver* "1.4")
 (setq *ihs-api* nil)
 (setq *ihs-api-opts* nil)
 (setq *ihs-api-avisos* nil)
@@ -874,6 +874,33 @@
         (strcat (substr s 1 (1- i)) id (if j (substr s (1+ j)) ""))
         s))
     s))
+
+;; zona del cálculo desde la API: seleccion (handles), zona (nombre), uso (Vivienda/Comercio/Oficinas/Otro),
+;; cantidad, dotacion, cisterna. Lo que no venga se toma de lo guardado para esa zona.
+(defun ihs:api-zona (/ ss e n zona uso u zl)
+  (setq ss (ssadd) n 0)
+  (foreach h (ihs:api-opc "seleccion" nil)
+    (if (and (= (type h) 'STR) (setq e (ihs:de-handle h))) (progn (ssadd e ss) (setq n (1+ n)))))
+  (if (= n 0) (ihs:api-falla "«seleccion» no tiene handles válidos."))
+  (setq zona (ihs:api-txt (ihs:api-opc "zona" (ihs:cfg "PZZONA" "Edificio A"))))
+  (ihs:setcfg "PZZONA" zona)
+  (setq *ihs-pz-sel* ss *ihs-pz-zona* zona)
+  (if (ihs:pz-sel-agua ss)
+    (progn
+      (setq uso (ihs:api-txt (ihs:api-opc "uso" (ihs:cfg (ihs:zona-k "ZUSO" zona) "Vivienda"))))
+      (setq u (vl-some '(lambda (x) (if (= (strcase (car x)) (strcase uso)) x)) *ihs-usos*))
+      (if (not u) (ihs:api-falla (strcat "Uso «" uso "» no existe: Vivienda, Comercio, Oficinas u Otro.")))
+      (ihs:setcfg (ihs:zona-k "ZUSO" zona) (car u))
+      (if (ihs:api-opc "cantidad" nil)
+        (ihs:setcfg (ihs:zona-k "ZCANT" zona) (ihs:api-num (ihs:api-opc "cantidad" nil) 1.0)))
+      (if (ihs:api-opc "dotacion" nil)
+        (ihs:setcfg (ihs:zona-k "ZDOT" zona) (ihs:api-num (ihs:api-opc "dotacion" nil) 150.0)))
+      (ihs:setcfg (ihs:zona-k "ZCIS" zona)
+                  (ihs:api-txt (ihs:api-opc "cisterna" (ihs:cfg (ihs:zona-k "ZCIS" zona) "Cisterna 1"))))
+      (setq zl (ihs:cfg "ZONAS" nil))
+      (if (not (listp zl)) (setq zl nil))
+      (if (not (member (strcase zona) zl)) (ihs:setcfg "ZONAS" (cons (strcase zona) zl)))))
+  (ihs:api-aviso (strcat "Zona «" zona "»: " (itoa n) " objeto(s) seleccionado(s).")))
 
 (defun ihs:api-calcular (opts / motor r)
   (setq motor (ihs:motor))
