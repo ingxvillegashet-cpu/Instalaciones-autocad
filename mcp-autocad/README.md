@@ -23,6 +23,7 @@ regresa a Claude. Todo lo de una llamada se deshace con un solo `U`.
 | `ihs_registro` | registro sanitario (como IHSREG) |
 | `ihs_lote` | varias piezas en un solo deshacer |
 | `ihs_modificar_tuberia` | acomoda una tubería existente (trazo nuevo, mover vértices o desplazar) sin perder sus datos; estira las que llegan a ella |
+| `autocad_leer_arquitectura` | solo lectura: líneas de muros/ejes en una ventana (también dentro de xrefs y bloques) |
 | `ihs_borrar` | borra objetos de IHS por handle |
 | `ihs_configurar` | escala, unidades y demás configuración del dibujo |
 | `ihs_calcular` | IHSCALCULAR completo, con memoria Word y .hidro |

@@ -52,7 +52,7 @@ def test_ida_y_vuelta(tmp_path, monkeypatch):
 def test_herramientas_publicadas():
     nombres = {t.name for t in asyncio.run(servidor.app.list_tools())}
     assert {"autocad_estado", "ihs_catalogo", "ihs_info", "ihs_tuberia", "ihs_mueble", "ihs_simbolo",
-            "ihs_registro", "ihs_lote", "ihs_borrar", "ihs_modificar_tuberia", "ihs_configurar", "ihs_calcular",
+            "ihs_registro", "ihs_lote", "ihs_borrar", "ihs_modificar_tuberia", "autocad_leer_arquitectura", "ihs_configurar", "ihs_calcular",
             "autocad_zoom_extension"} <= nombres
 
 
@@ -74,3 +74,11 @@ def test_modificar_tuberia():
     f = servidor._f_modificar("91F", puntos=[[0, 0], [3, 0]], etiqueta=True)
     assert f == '(ihs:api-mover-tub "91F" (("puntos" (0.0 0.0) (3.0 0.0)) ("etq" . "T")))'
     assert servidor.ihs_modificar_tuberia("91F", puntos=[[0, 0], [1, 0]], dx=1)["ok"] is False
+
+
+def test_leer_arquitectura(monkeypatch):
+    capturado = {}
+    monkeypatch.setattr(servidor, "_ejecutar", lambda f, s=90: capturado.setdefault("f", f) and {"ok": True})
+    servidor.autocad_leer_arquitectura([30, 7], [37, 23], capas="*MURO*", solo_capas=True)
+    assert capturado["f"] == ('(ihs:api-geom (("p1" 30.0 7.0) ("p2" 37.0 23.0) ("capas" . "*MURO*") '
+                              '("solo_capas" . "T")))')

@@ -23,6 +23,7 @@ INSTRUCCIONES = """Controla el AutoCAD 2027 de XAVIER con su programa IHS (hidr�
 - Gravedad (SAN, VEN, PLU, JAB): dibujar en el sentido del flujo, con pendiente en %.
 - Para varias piezas usa ihs_lote: queda en un solo paso de deshacer.
 - Para acomodar tuberías ya dibujadas usa ihs_modificar_tuberia (conserva sus datos); no las borres y redibujes.
+- Para ver muros y paños usa autocad_leer_arquitectura (solo lectura) en una ventana chica.
 - Nunca uses comandos del modelador 3D (BOX, EXTRUDE, REGION, etc.): truenan AutoCAD en esta PC.
 """
 
@@ -206,6 +207,19 @@ def ihs_modificar_tuberia(handle: str, puntos: Optional[list[Punto]] = None,
     if sum(x is not None for x in (puntos, vertices)) + (dx is not None or dy is not None) != 1:
         return {"ok": False, "error": "Indique solo una forma: puntos, vertices o dx/dy."}
     return _ejecutar(_f_modificar(handle, puntos, vertices, dx, dy, conectadas, etiqueta, flechas, giro))
+
+
+@app.tool()
+def autocad_leer_arquitectura(p1: Punto, p2: Punto, capas: Optional[str] = None, solo_capas: bool = False,
+                              maximo: Optional[int] = None) -> dict:
+    """SOLO LECTURA. Líneas de la arquitectura (muros, ejes, puertas...) dentro de la ventana p1-p2, también las
+    que están dentro de bloques y referencias externas (capa "XREF|CAPA"). Sirve para acomodar tuberías
+    respecto a los paños de muro. Devuelve segmentos [x1, y1, x2, y2, capa] (arcos como cuerdas) y cuántos hay
+    por capa. Primero usa solo_capas=True para ver qué capas hay en la zona; luego filtra con capas
+    (comodines de AutoCAD, p. ej. "*MURO*,*WALL*"). Las capas de IHS no se incluyen. maximo: 3000 por omisión."""
+    o = opciones(p1=list(map(float, p1)), p2=list(map(float, p2)), capas=capas or None,
+                 solo_capas="T" if solo_capas else None, max=maximo)
+    return _ejecutar(forma("ihs:api-geom", o), 120)
 
 
 @app.tool()

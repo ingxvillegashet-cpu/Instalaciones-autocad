@@ -8318,7 +8318,7 @@ Consumo diario del dibujo: " (nth 1 l) " L/día."))))
 ;;;  Nada de este archivo usa el modelador 3D (sin sólidos, regiones ni superficies).
 ;;; ===========================================================================
 
-(setq *ihs-api-ver* "1.1")
+(setq *ihs-api-ver* "1.2")
 (setq *ihs-api* nil)
 (setq *ihs-api-opts* nil)
 (setq *ihs-api-avisos* nil)
@@ -8329,7 +8329,7 @@ Consumo diario del dibujo: " (nth 1 l) " L/día."))))
 (setq *ihs-api-informe* nil)
 (setq *ihs-api-funcs*
   '(ihs:api-version ihs:api-catalogo ihs:api-info ihs:api-config ihs:api-tub ihs:api-mueble
-    ihs:api-simb ihs:api-reg ihs:api-borrar ihs:api-mover-tub ihs:api-calcular ihs:api-lote))
+    ihs:api-simb ihs:api-reg ihs:api-borrar ihs:api-mover-tub ihs:api-geom ihs:api-calcular ihs:api-lote))
 
 ;;; ---------------------------------------------------------------------------
 ;;;  Utilerías
@@ -8914,6 +8914,112 @@ Consumo diario del dibujo: " (nth 1 l) " L/día."))))
                                                (ihs:vertices e))))
           (cons "arrastradas" (if arr (reverse arr) 'VACIO))
           (cons "tees" n))))
+
+;;; ---------------------------------------------------------------------------
+;;;  LEER LA ARQUITECTURA (solo lectura): líneas de muros, ejes, etc. en una ventana, para que el MCP
+;;;  pueda acomodar las tuberías respecto a los paños. Lee también dentro de bloques y referencias
+;;;  externas (capas "XREF|CAPA"), con su inserción, escala y giro.
+;;;  (ihs:api-geom opts)
+;;;   opts: p1 p2 (esquinas de la ventana, obligatorias), capas (comodín, "*MURO*,*WALL*"; por omisión
+;;;         todas menos las de IHS), solo_capas (T: solo cuenta segmentos por capa, sin límite útil), max (3000)
+;;;  Devuelve segmentos [x1 y1 x2 y2 "capa"] recortados a los que tocan la ventana. Los arcos van como
+;;;  cuerdas. No crea ni cambia nada.
+;;; ---------------------------------------------------------------------------
+;; transformación afín 2D (a b c d e f): x' = a x + b y + c ; y' = d x + e y + f
+(defun ihs:geo-xf (m p)
+  (list (+ (* (nth 0 m) (car p)) (* (nth 1 m) (cadr p)) (nth 2 m))
+        (+ (* (nth 3 m) (car p)) (* (nth 4 m) (cadr p)) (nth 5 m))))
+;; m1 después de m2
+(defun ihs:geo-comp (m1 m2 / a b c d e f)
+  (setq a (nth 0 m1) b (nth 1 m1) c (nth 2 m1) d (nth 3 m1) e (nth 4 m1) f (nth 5 m1))
+  (list (+ (* a (nth 0 m2)) (* b (nth 3 m2))) (+ (* a (nth 1 m2)) (* b (nth 4 m2)))
+        (+ (* a (nth 2 m2)) (* b (nth 5 m2)) c)
+        (+ (* d (nth 0 m2)) (* e (nth 3 m2))) (+ (* d (nth 1 m2)) (* e (nth 4 m2)))
+        (+ (* d (nth 2 m2)) (* e (nth 5 m2)) f)))
+;; transformación de una inserción (sin extrusión rara)
+(defun ihs:geo-ins (ed / bp ip sx sy r)
+  (setq bp (cdr (assoc 10 (tblsearch "BLOCK" (cdr (assoc 2 ed)))))
+        ip (cdr (assoc 10 ed)) r (cond ((cdr (assoc 50 ed))) (0.0))
+        sx (cond ((cdr (assoc 41 ed))) (1.0)) sy (cond ((cdr (assoc 42 ed))) (1.0)))
+  (ihs:geo-comp (list (cos r) (- (sin r)) (car ip) (sin r) (cos r) (cadr ip))
+                (list sx 0.0 (- (* sx (car bp))) 0.0 sy (- (* sy (cadr bp))))))
+(defun ihs:geo-plano-p (ed)
+  (equal (cond ((cdr (assoc 210 ed))) ('(0.0 0.0 1.0))) '(0.0 0.0 1.0) 1e-6))
+;; ¿el segmento ab toca la ventana (caja) w = (xmin ymin xmax ymax)?
+(defun ihs:geo-en-w (a b w)
+  (not (or (< (max (car a) (car b)) (nth 0 w)) (> (min (car a) (car b)) (nth 2 w))
+           (< (max (cadr a) (cadr b)) (nth 1 w)) (> (min (cadr a) (cadr b)) (nth 3 w)))))
+;; capa visible para el filtro (dentro de un bloque, la capa "0" toma la del bloque)
+(defun ihs:geo-capa (ed cpad / c)
+  (setq c (cdr (assoc 8 ed)))
+  (if (and cpad (= c "0")) cpad c))
+(defun ihs:geo-ok-capa (c fil)
+  (and (not (wcmatch (strcase c) "IH-*,IS-*,IP-*,IG-*,IHS*,IE-*"))
+       (or (not fil) (wcmatch (strcase c) (strcase fil)))))
+;; agrega el segmento a la salida global
+(defun ihs:geo-seg (a b c / k)
+  (if (and (< *ihs-geo-n* *ihs-geo-max*) (ihs:geo-en-w a b *ihs-geo-w*) (ihs:geo-ok-capa c *ihs-geo-fil*)
+           (> (distance a b) 1e-6))
+    (progn
+      (if (setq k (assoc c *ihs-geo-cap*))
+        (setq *ihs-geo-cap* (subst (cons c (1+ (cdr k))) k *ihs-geo-cap*))
+        (setq *ihs-geo-cap* (cons (cons c 1) *ihs-geo-cap*)))
+      (if (not *ihs-geo-solo*)
+        (setq *ihs-geo-out* (cons (list (ihs:api-r (car a)) (ihs:api-r (cadr a))
+                                        (ihs:api-r (car b)) (ihs:api-r (cadr b)) c)
+                                  *ihs-geo-out*)))
+      (setq *ihs-geo-n* (1+ *ihs-geo-n*)))
+    (if (>= *ihs-geo-n* *ihs-geo-max*) (setq *ihs-geo-trunc* T))))
+;; una entidad con la transformación m; cpad = capa del bloque que la contiene; prof = anidamiento
+(defun ihs:geo-ent (e m cpad prof / ed typ c pts bn sub a0 a1 r cen n i)
+  (setq ed (entget e) typ (cdr (assoc 0 ed)) c (ihs:geo-capa ed cpad))
+  (cond
+    ((not (ihs:geo-plano-p ed)) nil)
+    ((= typ "LINE")
+     (ihs:geo-seg (ihs:geo-xf m (cdr (assoc 10 ed))) (ihs:geo-xf m (cdr (assoc 11 ed))) c))
+    ((= typ "LWPOLYLINE")
+     (setq pts (mapcar '(lambda (g) (ihs:geo-xf m (cdr g))) (vl-remove-if-not '(lambda (g) (= (car g) 10)) ed)))
+     (if (= 1 (logand 1 (cdr (assoc 70 ed)))) (setq pts (append pts (list (car pts)))))
+     (while (cadr pts) (ihs:geo-seg (car pts) (cadr pts) c) (setq pts (cdr pts))))
+    ((= typ "ARC")
+     (setq cen (cdr (assoc 10 ed)) r (cdr (assoc 40 ed)) a0 (cdr (assoc 50 ed)) a1 (cdr (assoc 51 ed)))
+     (if (< a1 a0) (setq a1 (+ a1 (* 2 pi))))
+     (setq n (max 1 (fix (/ (- a1 a0) (/ pi 8)))) i 0)
+     (repeat n
+       (ihs:geo-seg (ihs:geo-xf m (polar cen (+ a0 (* i (/ (- a1 a0) n))) r))
+                    (ihs:geo-xf m (polar cen (+ a0 (* (1+ i) (/ (- a1 a0) n))) r)) c)
+       (setq i (1+ i))))
+    ((and (= typ "INSERT") (< prof 4)
+          (setq bn (cdr (assoc 2 ed))) (not (wcmatch (strcase bn) "IHS*,`*D*"))
+          (setq sub (tblobjname "BLOCK" bn)))
+     (setq m (ihs:geo-comp m (ihs:geo-ins ed)))
+     (while (and (setq sub (entnext sub)) (/= (cdr (assoc 0 (entget sub))) "ENDBLK")
+                 (< *ihs-geo-n* *ihs-geo-max*))
+       (ihs:geo-ent sub m c (1+ prof))))))
+
+(defun ihs:api-geom (opts / p1 p2 ss i)
+  (setq p1 (ihs:api-get opts "p1" nil) p2 (ihs:api-get opts "p2" nil))
+  (if (not (and p1 p2)) (ihs:api-falla "Indique la ventana: «p1» y «p2»."))
+  (setq p1 (ihs:api-pt p1) p2 (ihs:api-pt p2)
+        *ihs-geo-w* (list (min (car p1) (car p2)) (min (cadr p1) (cadr p2))
+                          (max (car p1) (car p2)) (max (cadr p1) (cadr p2)))
+        *ihs-geo-fil* (if (/= (ihs:api-txt (ihs:api-get opts "capas" "")) "") (ihs:api-txt (ihs:api-get opts "capas" "")))
+        *ihs-geo-solo* (ihs:api-sino (ihs:api-get opts "solo_capas" nil))
+        *ihs-geo-max* (fix (ihs:api-num (ihs:api-get opts "max" nil) (if *ihs-geo-solo* 200000 3000)))
+        *ihs-geo-n* 0 *ihs-geo-out* nil *ihs-geo-cap* nil *ihs-geo-trunc* nil)
+  (if (setq ss (ssget "_X" '((0 . "LINE,LWPOLYLINE,ARC,INSERT") (410 . "Model"))))
+    (progn
+      (setq i 0)
+      (while (and (< i (sslength ss)) (< *ihs-geo-n* *ihs-geo-max*))
+        (ihs:geo-ent (ssname ss i) '(1.0 0.0 0.0 0.0 1.0 0.0) nil 0)
+        (setq i (1+ i)))))
+  (ihs:api-obj
+    (list (cons "segmentos" (cond (*ihs-geo-solo* 'VACIO) ((reverse *ihs-geo-out*)) ('VACIO)))
+          (cons "capas" (if *ihs-geo-cap*
+                          (ihs:api-obj (vl-sort *ihs-geo-cap* '(lambda (a b) (> (cdr a) (cdr b)))))
+                          (ihs:api-obj nil)))
+          (cons "total" *ihs-geo-n*)
+          (cons "truncado" (if *ihs-geo-trunc* T 'FALSE)))))
 
 ;;; ---------------------------------------------------------------------------
 ;;;  INFO: lo que hay de IHS en el espacio modelo
