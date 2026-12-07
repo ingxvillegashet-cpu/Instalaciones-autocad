@@ -1,0 +1,66 @@
+﻿marca;serie;modelo;hp;kw;fases;q_lmin;h_m;eta;npsh;uso;ficha
+PEDROLLO;TOP-FLOOR (achique hasta 2 mm del piso);TOP 1-FLOOR;0.33;0.25;1;0 20 40 60 80 100 120;6.5 6 5.5 4.8 4 3 2;;;drenaje claras;TOP-FLOOR_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;TOP-FLOOR (achique hasta 2 mm del piso);TOP 2-FLOOR;0.5;0.37;1;0 20 40 60 80 100 120 130 150;8.5 8 7.4 6.7 6 5 4 3.5 2.4;;;drenaje claras;TOP-FLOOR_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;TOP-FLOOR (achique hasta 2 mm del piso);TOP 3-FLOOR;0.75;0.55;1;0 20 40 60 80 100 120 130 150 170;10.4 9.8 9.2 8.4 7.6 6.7 5.7 5 4 2.6;;;drenaje claras;TOP-FLOOR_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;TOP-MULTI (multietapa, aguas claras);TOP MULTI 1;0.5;0.37;1;0 10 20 30 40 50 60 70 80;26 25 23.5 21.6 19.3 16.8 14 11 8;;;drenaje claras;TOP-MULTI_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;TOP-MULTI (multietapa, aguas claras);TOP MULTI 2;0.75;0.55;1;0 10 20 30 40 50 60 70 80;39 37.5 35.5 32.5 29 25 21 16.6 12;;;drenaje claras;TOP-MULTI_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;TOP-MULTI (multietapa, aguas claras);TOP MULTI 4;1;0.75;1;0 10 20 30 40 50 60 70 80;52 50 47 43 38.5 33.5 28 22.1 16;;;drenaje claras;TOP-MULTI_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;TOP-MULTI (multietapa, aguas claras);TOP MULTI 3;0.75;0.55;1;0 10 20 30 40 50 60 70 80 90 100 110 120;30.5 30 29 27.5 26 24.3 22.2 19.8 17.2 14.4 11.3 8 4.5;;;drenaje claras;TOP-MULTI_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;TOP-MULTI (multietapa, aguas claras);TOP MULTI 5;1;0.75;1;0 10 20 30 40 50 60 70 80 90 100 110 120;41 40 38.5 37 35 32.5 29.5 26.5 22.9 19.2 15.1 10.7 6;;;drenaje claras;TOP-MULTI_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;TOP-VORTEX (vortex, aguas grises);TOP 2 VORTEX;0.5;0.37;1;0 20 40 60 80 100 120 140 155;7.6 7 6.6 6 5.5 4.8 4 3 2;;;drenaje grises;TOP-VORTEX_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;TOP-VORTEX (vortex, aguas grises);TOP 3 VORTEX;0.75;0.55;1;0 20 40 60 80 100 120 140 155 170;8.7 8.2 7.7 7.2 6.7 6 5.3 4.4 3.7 2.8;;;drenaje grises;TOP-VORTEX_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;TOP (drenaje aguas claras);TOP 1;0.33;0.25;1;0 20 40 60 80 100 120 140 160;6.5 6 5.5 5 4.4 3.7 3 2 1;;;drenaje claras;TOP_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;TOP (drenaje aguas claras);TOP 2;0.5;0.37;1;0 20 40 60 80 100 120 140 160 180 200 220;8.5 8 7.5 7 6.5 6 5.3 4.6 3.8 3 2 1;;;drenaje claras;TOP_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;TOP (drenaje aguas claras);TOP 3;0.75;0.55;1;0 20 40 60 80 100 120 140 160 180 200 220 240 260;10.4 10 9.6 9 8.6 8 7.5 7 6.3 5.5 4.8 4 3 2;;;drenaje claras;TOP_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;TOP (drenaje aguas claras);TOP 4;1;0.75;1;0 20 40 60 80 100 120 140 160 180 200 220 240 260 300 320;13 12.5 12 11.6 11 10.6 10 9.5 8.8 8.2 7.4 6.7 6 5 3 2;;;drenaje claras;TOP_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;TOP (drenaje aguas claras);TOP 5;1.25;0.92;1;0 20 40 60 80 100 120 140 160 180 200 220 240 260 300 320 360;15.5 15 14.5 14 13.6 13 12.6 12 11.4 10.8 10 9.4 8.7 7.8 6 5 2.5;;;drenaje claras;TOP_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;TRITUS INOX TIGm (trituradora, aguas negras);TIGm 0.55;0.75;0.55;1;0 20 40 60 80 100 120 130;16 14.5 13.3 11.8 10 8 5.7 2;;;drenaje negras trituradora;TRITUS-INOX_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;TRITUS INOX TIGm (trituradora, aguas negras);TIGm 0.75;1;0.75;1;0 20 40 60 80 100 130 140;18.5 17.5 16 14.6 12.8 10.8 7 2;;;drenaje negras trituradora;TRITUS-INOX_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;TRITUS INOX TIGm (trituradora, aguas negras);TIGm 1.1;1.5;1.1;1;0 20 40 60 80 100 120 130 140 150;24 22.5 21 19.5 18 16.3 13 10.4 6.8 2;;;drenaje negras trituradora;TRITUS-INOX_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;TRITUS INOX TIGm (trituradora, aguas negras);TIGm 1.3;1.75;1.3;1;0 20 40 60 80 100 120 130 140 150 170 200 220 240 250;21 20.5 19.7 19 18.2 17.4 16.5 16 15.4 14.8 13.5 11 9.2 7 2;;;drenaje negras trituradora;TRITUS-INOX_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;TRITUS TR (trituradora, aguas negras);TR 0.75;1;0.75;1;0 20 40 60 80 100 120 130;16.5 15 13.5 11.9 9.9 7.5 4.5 2;;;drenaje negras trituradora;TRITUS_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;TRITUS TR (trituradora, aguas negras);TR 0.9;1.25;0.9;1;0 20 40 60 80 100 120 130 180;17 16 14.5 13.3 12 10.5 9 8.1 2;;;drenaje negras trituradora;TRITUS_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;TRITUS TR (trituradora, aguas negras);TR 1.1;1.5;1.1;1;0 20 40 60 80 100 120 130;23 21 19.4 17.5 15.5 13 10 2;;;drenaje negras trituradora;TRITUS_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;TRITUS TR (trituradora, aguas negras);TR 1.3;1.75;1.3;1;0 20 40 60 80 100 120 130 180 220;23 22 20.8 19.5 18.1 16.5 14.8 13.9 8.5 2;;;drenaje negras trituradora;TRITUS_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;TRITUS TR (trituradora, aguas negras);TR 1.5;2;1.5;1;0 20 40 60 80 100 120 130 180 220 270;24.5 23.5 22.3 21.1 20 18.9 17.7 17.1 13.7 10.6 2;;;drenaje negras trituradora;TRITUS_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;TRITUS TR (trituradora, aguas negras);TR 2.2;3;2.2;3;0 20 40 60 80 100 120 130 180 220 270 280;30 29 28 26.9 25.9 24.8 23.6 23 19.7 16.6 12.1 2;;;drenaje negras trituradora;TRITUS_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;TRITUS TR (trituradora, aguas negras);TR 2.2 AP;3;2.2;1;0 20 50 100 150 200 250 270 275;36.5 35 32.5 28 23.1 17.7 11.6 9 2;;;drenaje negras trituradora;TRITUS_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;TRITUS TR (trituradora, aguas negras);TR 3 AP;4;3;3;0 20 50 100 150 200 250 270 275 280;41.5 40 38 33.5 29 23.3 16.9 14.1 13.4 2;;;drenaje negras trituradora;TRITUS_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;TRITUS TR (trituradora, aguas negras);TR 3;4;3;3;0 20 60 100 160 200 250 300 360 390;34.5 34 32.3 30.6 27.8 25.7 22.5 18.7 13 2;;;drenaje negras trituradora;TRITUS_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;TRITUS TR (trituradora, aguas negras);TR 4;5.5;4;3;0 20 60 100 160 200 250 300 360 390 400;40 39.5 37.8 35.9 32.7 30.3 27 23.1 17.2 13.4 2;;;drenaje negras trituradora;TRITUS_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;TRITUS TR (trituradora, aguas negras);TR 5;6.7;5;3;0 20 50 100 150 200 250 300 350 400 420;47 46 44.7 42.4 40 37.4 34.5 31.1 27.2 22.5 2;;;drenaje negras trituradora;TRITUS_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;TRITUS TR (trituradora, aguas negras);TR 6;8;6;3;0 20 50 100 150 200 250 300 350 400 420 430;55 54 52.5 50.3 48.1 45.6 42.8 39.5 35.3 30.2 25 2;;;drenaje negras trituradora;TRITUS_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;VX 50/65/80 (vortex trifásica, aguas negras);VX 40/50;4;3;3;0 100 200 300 400 500 600 700 800 850;24 23 21.8 20.3 18.4 16.1 13.4 10.3 6.9 5;;;drenaje negras;VX-50-65-80_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;VX 50/65/80 (vortex trifásica, aguas negras);VX 55/50;5.5;4;3;0 100 200 300 400 500 600 700 800 850 950;27 26 25 23.4 21.6 19.4 16.9 14 10.9 9.2 5.5;;;drenaje negras;VX-50-65-80_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;VX 50/65/80 (vortex trifásica, aguas negras);VX 40/65;4;3;3;0 200 300 450 600 750 900 1050 1200;15.7 14 13.1 11.6 9.9 8.1 6.2 4.2 2;;;drenaje negras;VX-50-65-80_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;VX 50/65/80 (vortex trifásica, aguas negras);VX 55/65;5.5;4;3;0 200 300 450 600 750 900 1050 1200 1350;20.3 18.5 17.5 15.7 13.8 11.8 9.7 7.5 5.3 3;;;drenaje negras;VX-50-65-80_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;VX 50/65/80 (vortex trifásica, aguas negras);VX 75/65;7.5;5.5;3;0 200 300 450 600 750 900 1050 1200 1350 1500;25 23 21.9 20.1 18.2 16 13.8 11.5 9.1 6.6 4;;;drenaje negras;VX-50-65-80_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;VX 50/65/80 (vortex trifásica, aguas negras);VX 40/80;4;3;3;0 200 400 600 800 1000 1200;10.5 9.5 8.2 6.7 5.1 3.6 2.5;;;drenaje negras;VX-50-65-80_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;VX 50/65/80 (vortex trifásica, aguas negras);VX 55/80;5.5;4;3;0 200 400 600 800 1000 1200 1400;14.5 13.5 11.9 10 8.1 6.3 4.7 3.5;;;drenaje negras;VX-50-65-80_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;VX 50/65/80 (vortex trifásica, aguas negras);VX 75/80;7.5;5.5;3;0 200 400 600 800 1000 1200 1400 1600 1800;18.5 17.5 16.2 14.4 12.4 10.3 8.2 6.4 4.9 4;;;drenaje negras;VX-50-65-80_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;VX-ST (vortex inox, aguas negras);VX 8/35 -ST;0.75;0.55;1;0 50 100 200 300 350;9.5 8.5 7.5 5.4 2.7 1;;;drenaje negras;VX-ST_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;VX-ST (vortex inox, aguas negras);VX 10/35 -ST;1;0.75;1;0 50 100 200 300 350 400;13 12 11.4 9.5 6.9 5.1 3;;;drenaje negras;VX-ST_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;VX-ST (vortex inox, aguas negras);VX 15/35 -ST;1.5;1.1;1;0 50 100 200 300 350 400 450 500;16.5 16 15.4 13.8 11.4 9.8 7.8 5.6 3;;;drenaje negras;VX-ST_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;VX-ST (vortex inox, aguas negras);VX 20/35 -ST;2;1.5;1;0 50 100 200 300 350 400 450 500 550;21.5 20.5 19.7 17.5 14.8 13.2 11.4 9.3 7 4.5;;;drenaje negras;VX-ST_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;VX-ST (vortex inox, aguas negras);VX 8/50 -ST;0.75;0.55;1;0 50 100 200 300 400 450;7.5 7 6.6 5.7 4.2 2.5 1.5;;;drenaje negras;VX-ST_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;VX-ST (vortex inox, aguas negras);VX 10/50 -ST;1;0.75;1;0 50 100 200 300 400 450 500 550;11.5 11 10.4 9 7.2 5.2 4 2.8 1.5;;;drenaje negras;VX-ST_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;VX-ST (vortex inox, aguas negras);VX 15/50 -ST;1.5;1.1;1;0 50 100 200 300 400 450 500 550 600;15 14.5 14 12.7 11 8.8 7.5 6 4.3 2.5;;;drenaje negras;VX-ST_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;VX-ST (vortex inox, aguas negras);VX 20/50 -ST;2;1.5;1;0 50 100 200 300 400 450 500 550 600 700;18 17.5 17.1 15.9 14.3 12.3 11.2 10 8.7 7.2 4;;;drenaje negras;VX-ST_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;VXC (vortex, aguas negras);VXC 15/50;1.5;1.1;1;0 100 200 300 400 500 600;12 11 9.9 8.6 7 5 2.5;;;drenaje negras;VXC-50-65_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;VXC (vortex, aguas negras);VXC 20/50;2;1.5;1;0 100 200 300 400 500 600 700;13.5 12.5 11.4 10.2 8.7 7 5 2.5;;;drenaje negras;VXC-50-65_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;VXC (vortex, aguas negras);VXC 30/50;3;2.2;1;0 100 200 300 400 500 600 700 850;16.5 15.5 14.4 13.2 11.9 10.3 8.5 6.4 2.5;;;drenaje negras;VXC-50-65_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;VXC (vortex, aguas negras);VXC 40/50;4;3;3;0 100 200 300 400 500 600 700 850 1000 1050;20 19 18.1 17.1 16 14.7 13.2 11.4 8 3.6 2;;;drenaje negras;VXC-50-65_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;VXC (vortex, aguas negras);VXC 15/65;1.5;1.1;1;0 200 300 400 500 600 700 850;8 7 6 5 4 2.8 2 1;;;drenaje negras;VXC-50-65_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;VXC (vortex, aguas negras);VXC 20/65;2;1.5;1;0 200 300 400 500 600 700 850 1000;9.5 8.5 7.6 6.6 5.4 4.3 3.3 2 1;;;drenaje negras;VXC-50-65_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;VXC (vortex, aguas negras);VXC 30/65;3;2.2;1;0 200 300 400 500 600 700 850 1000 1050 1200;12 11 10.3 9.3 8.2 7 5.8 4 2.6 2.3 1.5;;;drenaje negras;VXC-50-65_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;VXC (vortex, aguas negras);VXC 40/65;4;3;3;0 200 300 400 500 600 700 850 1000 1050 1200 1250;15.5 15 14 13 11.6 10 8.6 6.3 4.3 3.7 2.3 2;;;drenaje negras;VXC-50-65_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;VX (vortex, aguas negras);VX 8/35;0.75;0.55;1;0 50 100 200 300 350;9 8 7.5 5.5 2.7 1;;;drenaje negras;VX_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;VX (vortex, aguas negras);VX 10/35;1;0.75;1;0 50 100 200 300 350 400;12.5 12 11.2 9.5 6.9 5.1 3;;;drenaje negras;VX_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;VX (vortex, aguas negras);VX 15/35;1.5;1.1;1;0 50 100 200 300 350 400 450 500;16.5 16 15.4 13.8 11.4 9.8 7.8 5.6 3;;;drenaje negras;VX_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;VX (vortex, aguas negras);VX 20/35;2;1.5;1;0 50 100 200 300 350 400 450 500 550 600;19.5 18.5 18 16.6 14.7 13.5 12 10.3 8.2 5.8 3;;;drenaje negras;VX_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;VX (vortex, aguas negras);VX 8/50;0.75;0.55;1;0 50 100 200 300 350 400 450;6.5 6 5.8 5 4 3.3 2.5 1.5;;;drenaje negras;VX_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;VX (vortex, aguas negras);VX 10/50;1;0.75;1;0 50 100 200 300 350 400 450 500 550;9.5 9.5 9 8.1 6.8 6 5 3.8 2.5 1;;;drenaje negras;VX_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;VX (vortex, aguas negras);VX 15/50;1.5;1.1;1;0 50 100 200 300 350 400 450 500 550 600 650;12.5 12 11.9 11 9.8 9 8.1 7.1 5.8 4.4 2.8 1;;;drenaje negras;VX_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;VX (vortex, aguas negras);VX 20/50;2;1.5;1;0 50 100 200 300 350 400 450 500 550 600 650 750;15.5 15 14.8 13.9 12.8 12.1 11.3 10.4 9.4 8.2 7 5.6 2.5;;;drenaje negras;VX_ES-ficha-tecnica_60Hz.pdf p.2
+PEDROLLO;ZXm (vortex, aguas negras);ZXm 1B/40;0.7;0.5;1;0 25 50 75 100 150 200 250 300 350;9 8.5 8.3 8 7.5 6.5 5.2 4 2.5 1;;;drenaje negras;ZXm-1_ES-ficha-tecnica_60Hz.pdf p.1
+PEDROLLO;ZXm (vortex, aguas negras);ZXm 1A/40;0.85;0.6;1;0 25 50 75 100 150 200 250 300 350 400;11 10.5 10 9.5 9.2 8.2 7 5.7 4.3 2.8 1.5;;;drenaje negras;ZXm-1_ES-ficha-tecnica_60Hz.pdf p.1

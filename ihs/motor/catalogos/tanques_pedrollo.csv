@@ -1,0 +1,46 @@
+﻿marca;serie;modelo;litros;galones;factor_aceptacion;p_max_bar;precarga_bar;membrana;forma;conexion;drawdown;drawdown_unidad
+PEDROLLO;FL (fibra de vidrio);FL 5;57;15.1;0.50;8.6;2.62;diafragma fijo butilo;vertical;1 pulg;6 5.1 4.4;gal 20-40/30-50/40-60 psi
+PEDROLLO;FL (fibra de vidrio);FL 7;84;22.2;0.50;8.6;2.62;diafragma fijo butilo;vertical;1 pulg;8.8 7.5 6.5;gal 20-40/30-50/40-60 psi
+PEDROLLO;FL (fibra de vidrio);FL 12;133;35.1;0.50;8.6;2.62;diafragma fijo butilo;vertical;1 pulg;14.1 11.9 10.3;gal 20-40/30-50/40-60 psi
+PEDROLLO;FL (fibra de vidrio);FL 17;190;50.2;0.50;8.6;2.62;diafragma fijo butilo;vertical;1 1/4 pulg;20.1 17 14.7;gal 20-40/30-50/40-60 psi
+PEDROLLO;FL (fibra de vidrio);FL 28;311;82.2;0.50;8.6;2.62;diafragma fijo butilo;vertical;1 1/4 pulg;32.6 27.6 23.9;gal 20-40/30-50/40-60 psi
+PEDROLLO;FL (fibra de vidrio);FL 40;450;118.9;0.50;8.6;2.62;diafragma fijo butilo;vertical;1 1/4 pulg;48 40.6 35.1;gal 20-40/30-50/40-60 psi
+PEDROLLO;FLO (in line);PF 03;3;0.8;0.50;10;2.5;membrana EPDM;in line;1 pulg;;
+PEDROLLO;MR horizontal;PMR 024HS;24;6.3;0.60;10;2.5;membrana EPDM reemplazable;horizontal;1 pulg;15 13.44 11.64;L 20-40/30-50/40-60 psi
+PEDROLLO;MR horizontal;PMR 050HS;50;13.2;0.60;10;2.5;membrana EPDM reemplazable;horizontal;1 pulg;31.25 28 24.25;L 20-40/30-50/40-60 psi
+PEDROLLO;MR horizontal;PMR 080HS;80;21.1;0.60;10;2.5;membrana EPDM reemplazable;horizontal;1 pulg;50 44.8 38.8;L 20-40/30-50/40-60 psi
+PEDROLLO;MR horizontal;PMR 100HS;100;26.4;0.60;10;2.5;membrana EPDM reemplazable;horizontal;1 pulg;62.5 56 48.5;L 20-40/30-50/40-60 psi
+PEDROLLO;MR horizontal;PMR 150HS;150;39.6;0.60;10;2.5;membrana EPDM reemplazable;horizontal;1 pulg;93.75 84 72.75;L 20-40/30-50/40-60 psi
+PEDROLLO;MR horizontal;PMR 200HS;200;52.8;0.60;10;2.5;membrana EPDM reemplazable;horizontal;1 1/4 pulg;125 112 97;L 20-40/30-50/40-60 psi
+PEDROLLO;MR in line;PMR 005IS;5;1.3;0.60;10;2.5;membrana EPDM reemplazable;in line;1 pulg;3.125 2.8 2.425;L 20-40/30-50/40-60 psi
+PEDROLLO;MR in line;PMR 024IS;24;6.3;0.60;10;2.5;membrana EPDM reemplazable;in line;1 pulg;15 13.44 11.64;L 20-40/30-50/40-60 psi
+PEDROLLO;MR vertical;PMR 080VS;80;21.1;0.60;10;2.5;membrana EPDM reemplazable;vertical;1 pulg;50 44.8 38.8;L 20-40/30-50/40-60 psi
+PEDROLLO;MR vertical;PMR 100VS;100;26.4;0.60;10;2.5;membrana EPDM reemplazable;vertical;1 pulg;62.5 56 48.5;L 20-40/30-50/40-60 psi
+PEDROLLO;MR vertical;PMR 150VS;150;39.6;0.60;10;2.5;membrana EPDM reemplazable;vertical;1 pulg;93.75 84 72.75;L 20-40/30-50/40-60 psi
+PEDROLLO;MR vertical;PMR 200VS;200;52.8;0.60;10;2.5;membrana EPDM reemplazable;vertical;1 1/4 pulg;125 112 97;L 20-40/30-50/40-60 psi
+PEDROLLO;MR vertical;PMR 300VS;300;79.3;0.60;10;2.5;membrana EPDM reemplazable;vertical;1 1/4 pulg;187.5 168 145.5;L 20-40/30-50/40-60 psi
+PEDROLLO;MR vertical;PMR 500VS;500;132.1;0.60;10;2.5;membrana EPDM reemplazable;vertical;1 1/4 pulg;312.5 280 242.5;L 20-40/30-50/40-60 psi
+PEDROLLO;MR PLUS (16 bar);PMR 200VP;200;52.8;0.60;16;2.0;membrana EPDM reemplazable;vertical;1 1/4 pulg;125 112 97;L 20-40/30-50/40-60 psi
+PEDROLLO;MR PLUS (16 bar);PMR 300VP;300;79.3;0.60;16;2.0;membrana EPDM reemplazable;vertical;1 1/4 pulg;187.5 168 145.5;L 20-40/30-50/40-60 psi
+PEDROLLO;MR PLUS (16 bar);PMR 500VP;500;132.1;0.60;16;2.0;membrana EPDM reemplazable;vertical;1 1/4 pulg;312.5 280 242.5;L 20-40/30-50/40-60 psi
+PEDROLLO;MR PLUS (16 bar);PMR 750VP;750;198.1;0.60;16;2.0;membrana EPDM reemplazable;vertical;2 pulg;468.75 420 363.75;L 20-40/30-50/40-60 psi
+PEDROLLO;MR PLUS (16 bar);PMR 10CVP;1000;264.2;0.60;16;2.0;membrana EPDM reemplazable;vertical;2 pulg;625 560 485;L 20-40/30-50/40-60 psi
+PEDROLLO;MR PLUS (16 bar);PMR 15CVP;1500;396.3;0.60;16;2.0;membrana EPDM reemplazable;vertical;2 pulg;937.5 840 727.5;L 20-40/30-50/40-60 psi
+PEDROLLO;MR PLUS (16 bar);PMR 20CVP;2000;528.3;0.60;16;2.0;membrana EPDM reemplazable;vertical;2 pulg;1250 1120 970;L 20-40/30-50/40-60 psi
+PEDROLLO;MR ULTRA (25 bar);PMR 200VU;200;52.8;0.60;25;2.0;membrana EPDM reemplazable;vertical;1 1/4 pulg;125 112 97;L 20-40/30-50/40-60 psi
+PEDROLLO;MR ULTRA (25 bar);PMR 500VU;500;132.1;0.60;25;2.0;membrana EPDM reemplazable;vertical;1 1/4 pulg;312.5 280 242.5;L 20-40/30-50/40-60 psi
+PEDROLLO;MR ULTRA (25 bar);PMR 10CVU;1000;264.2;0.60;25;2.0;membrana EPDM reemplazable;vertical;2 pulg;625 560 485;L 20-40/30-50/40-60 psi
+PEDROLLO;MR ULTRA (25 bar);PMR 20CVU;2000;528.3;0.60;25;2.0;membrana EPDM reemplazable;vertical;2 pulg;1250 1120 970;L 20-40/30-50/40-60 psi
+PEDROLLO;PDF horizontal;PDF 24H;24;6.3;0.50;10;2.5;diafragma fijo butilo;horizontal;1 pulg;2.2 1.9;gal (2 columnas de la ficha)
+PEDROLLO;PDF horizontal;PDF 50H;50;13.2;0.50;10;2.5;diafragma fijo butilo;horizontal;1 pulg;4.5 3.9;gal (2 columnas de la ficha)
+PEDROLLO;PDF horizontal;PDF 80H;80;21.1;0.50;10;2.5;diafragma fijo butilo;horizontal;1 pulg;7.2 6.2;gal (2 columnas de la ficha)
+PEDROLLO;PDF in line;PDF 18I;18;4.8;0.50;10;2.5;diafragma fijo butilo;in line;1 pulg;1.6 1.4;gal (2 columnas de la ficha)
+PEDROLLO;PDF vertical;PDF 50;50;13.2;0.50;10;2.5;diafragma fijo butilo;vertical;1 pulg;4.5 3.9;gal (2 columnas de la ficha)
+PEDROLLO;PDF vertical;PDF 80;80;21.1;0.50;10;2.5;diafragma fijo butilo;vertical;1 pulg;7.2 6.2;gal (2 columnas de la ficha)
+PEDROLLO;PDF vertical;PDF 105;105;27.7;0.50;10;2.5;diafragma fijo butilo;vertical;1 1/4 pulg;9.5 8.2;gal (2 columnas de la ficha)
+PEDROLLO;PDF vertical;PDF 150;150;39.6;0.50;10;2.5;diafragma fijo butilo;vertical;1 1/4 pulg;13.5 11.7;gal (2 columnas de la ficha)
+PEDROLLO;PDF vertical;PDF 200;200;52.8;0.50;10;2.5;diafragma fijo butilo;vertical;1 1/4 pulg;18 15.6;gal (2 columnas de la ficha)
+PEDROLLO;PDF vertical;PDF 250;250;66.0;0.50;10;2.5;diafragma fijo butilo;vertical;1 1/4 pulg;22.5 19.5;gal (2 columnas de la ficha)
+PEDROLLO;PDF vertical;PDF 300;300;79.3;0.50;10;2.5;diafragma fijo butilo;vertical;1 1/4 pulg;27 23.4;gal (2 columnas de la ficha)
+PEDROLLO;PDF vertical;PDF 450;450;118.9;0.50;10;2.5;diafragma fijo butilo;vertical;1 1/4 pulg;40.6 35.1;gal (2 columnas de la ficha)
+PEDROLLO;PDF vertical;PDF 600;600;158.5;0.50;10;2.5;diafragma fijo butilo;vertical;1 1/4 pulg;54 46.8;gal (2 columnas de la ficha)

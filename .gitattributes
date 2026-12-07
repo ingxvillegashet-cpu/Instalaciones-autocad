@@ -1,0 +1,6 @@
+# Los .lsp, .dcl y .bat se guardan tal cual (CRLF, UTF-8 o Windows-1252): git no los convierte
+*.lsp -text
+*.dcl -text
+*.bat -text
+*.dxf -text
+*.csv -text

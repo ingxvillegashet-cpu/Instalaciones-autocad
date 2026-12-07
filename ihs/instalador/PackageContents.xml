@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ApplicationPackage SchemaVersion="1.0" AppVersion="2.2.0"
+  ProductCode="{8C1F6B52-4E7A-4C1B-9F0D-3A2B6E1D5C01}"
+  UpgradeCode="{2D7E9A10-6B3C-4F28-8E41-7C5A9B0D3E02}"
+  Name="IHS Instalaciones" Description="Instalaciones hidrosanitarias, pluviales y de gas (IHS) con calculo Instalaciones NTC"
+  Author="IHS" AutodeskProduct="AutoCAD" ProductType="Application" FriendlyVersion="2.2.0">
+  <CompanyDetails Name="IHS" />
+  <Components Description="IHS para AutoCAD 2021 y posteriores (Unicode)">
+    <RuntimeRequirements OS="Win64" Platform="AutoCAD*" SeriesMin="R24.0"
+      SupportPath="./Contents;./Contents/motor;./Contents/motor/dist" />
+    <ComponentEntry AppName="IHS" Version="2.2.0" ModuleName="./Contents/IHS.lsp"
+      AppDescription="IHS Instalaciones" LoadOnAutoCADStartup="True" PerDocument="True" />
+  </Components>
+  <Components Description="IHS para AutoCAD 2017 a 2020 (ANSI)">
+    <RuntimeRequirements OS="Win32|Win64" Platform="AutoCAD*" SeriesMin="R21.0" SeriesMax="R23.1"
+      SupportPath="./Contents;./Contents/motor;./Contents/motor/dist" />
+    <ComponentEntry AppName="IHS2017" Version="2.2.0" ModuleName="./Contents/IHS_AutoCAD2017-2020.lsp"
+      AppDescription="IHS Instalaciones" LoadOnAutoCADStartup="True" PerDocument="True" />
+  </Components>
+</ApplicationPackage>

@@ -1,0 +1,3 @@
+﻿marca;serie;modelo;hp;kw;fases;q_lmin;h_m;eta;npsh;ficha
+EVANS;Recirculadora de agua caliente 120 W, 110 V, 1" NPT, 3 velocidades (termostato TF750W aparte);BRAC120W;0.16;0.12;1;0 10 20 35 50 62;7.2 6.5 5.65 4.0 1.95 0;;;Spec_BRAC120W / Manual_BRAC120W (máx. 7.2 m y 62 l/min, punto óptimo 35 l/min a 4 m; curva ajustada por esos 3 puntos, velocidad alta)
+EVANS;Recirculadora de agua caliente 120 W, 110 V, 1" NPT, 1 velocidad con termostato incluido;BRAC120W-A;0.16;0.12;1;0 10 20 35 50 62;7.2 6.5 5.65 4.0 1.95 0;;;Manual_BRAC120W-A (máx. 7.2 m y 62 l/min; misma curva que la BRAC120W)

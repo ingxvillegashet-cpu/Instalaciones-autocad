@@ -1,0 +1,137 @@
+--- /tmp/ihs_orig/IHS-AutoCAD/src/45_puente.lsp	2026-12-05 18:58:17.000000000 +0000
++++ IHS-AutoCAD/src/45_puente.lsp	2026-12-05 21:38:01.567817546 +0000
+@@ -512,12 +512,14 @@
+   (if malos
+     (progn
+       (setq l (mapcar '(lambda (x) (strcat "En el plano: " (cadr x) "      Para el cálculo: " (caddr x))) malos))
+-      (setq r (ihs:dlg-aviso
++      (setq r (if *ihs-api*
++                (ihs:api-ids malos l)
++                (ihs:dlg-aviso
+                 (strcat (itoa (length malos)) " salida(s) a mueble con el texto del plano distinto de su ID")
+                 l
+                 "El cálculo y la memoria usan el ID. Corrija con IHSCLAVE: seleccione la salida y vuelva a escribir la clave."
+                 "«Corregir ahora» pone en el ID lo que se ve en el plano."
+-                "Corregir ahora"))
++                "Corregir ahora")))
+       (cond
+         ((= r "accion")
+          (foreach x malos
+@@ -595,7 +597,7 @@
+                   (= (vl-string-search (strcase sel) (strcase (nth 4 (car ops)))) 0)))
+      (nth 5 (car ops)))
+     (T
+-     (setq o (ihs:dlg-bombas b ops))
++     (setq o (if *ihs-api* (car ops) (ihs:dlg-bombas b ops)))
+      (if (and e (entget e))
+        (progn
+          (ihs:bom-put e (ihs:bom-cambiar (ihs:bom-get e) "SEL" (nth 4 o)))
+@@ -624,10 +626,13 @@
+         (if (/= (nth 7 b) "") (setq l (append l (list (strcat "Bomba del catálogo que cumple: " (nth 7 b))))))
+         (if (/= (nth 8 b) "") (setq l (append l (list (strcat "Tanque: " (nth 8 b))))))
+         (if (and (nth 9 b) (/= (nth 9 b) "")) (setq l (append l (list (strcat "Equipo: " (nth 9 b))))))
+-        (setq r (ihs:dlg-aviso "La bomba del plano es menor que la requerida" l
++        (setq r (if *ihs-api*
++                  (progn (ihs:api-aviso (strcat "La bomba del plano es menor que la requerida: " (ihs:join l "; ")))
++                         (if (ihs:api-sino (ihs:api-opc "actualizar_bombas" nil)) "accion" "seguir"))
++                  (ihs:dlg-aviso "La bomba del plano es menor que la requerida" l
+                                "«Actualizar rótulo» pone la potencia requerida en el símbolo (HP y texto del equipo)."
+                                "Si va a usar otra bomba, cámbiela después con IHSBOMBA."
+-                               "Actualizar rótulo"))
++                               "Actualizar rótulo")))
+         (if (= r "accion")
+           (progn
+             (setq a (ihs:getatts e)
+@@ -815,8 +820,9 @@
+ 
+ (defun ihs:pz-calcular2 (motor / ok nivs tmp fin fout base op docx hidro st zona)
+   (setq nivs (ihs:niveles) *ihs-pz-sel* nil *ihs-pz-zona* nil)
+-  (initget "Todo Seleccionar")
+-  (if (= "Seleccionar" (getkword "\nCalcular [Todo el dibujo/Seleccionar un edificio o zona] <Todo>: "))
++  (if (and (not *ihs-api*)
++           (progn (initget "Todo Seleccionar")
++                  (= "Seleccionar" (getkword "\nCalcular [Todo el dibujo/Seleccionar un edificio o zona] <Todo>: "))))
+     (progn
+       (princ "\nSeleccione la red a calcular (tuberías, salidas, fuente y accesorios de ese edificio): ")
+       (setq *ihs-pz-sel* (ssget))
+@@ -845,14 +851,17 @@
+   (setq base (if (= (getvar "DWGTITLED") 1)
+                (strcat (getvar "DWGPREFIX") (vl-filename-base (getvar "DWGNAME")))
+                (strcat tmp "IHS_proyecto")))
+-  (initget "Si No")
+-  (setq op (getkword "\n¿Generar memoria de cálculo Word y archivo .hidro? [Si/No] <Si>: "))
++  (setq op (if *ihs-api*
++             (if (ihs:api-sino (ihs:api-opc "memoria" T)) "Si" "No")
++             (progn (initget "Si No")
++                    (getkword "\n¿Generar memoria de cálculo Word y archivo .hidro? [Si/No] <Si>: "))))
+   (if zona (setq base (strcat base "_" (ihs:nombre-archivo zona))))
+   (if (/= op "No")
+     (setq docx (strcat base "_memoria.docx") hidro (strcat base ".hidro"))
+     (setq docx "-" hidro "-"))
+   ;; 1) exportar
+   (setq st (ihs:pz-exportar fin nivs))
++  (setq *ihs-api-export* st)
+   (princ (strcat "\nRed exportada: " (itoa (car st)) " tubería(s), " (itoa (cadr st)) " símbolo(s)."
+                  (if (> (caddr st) 0) (strcat " " (itoa (caddr st)) " tubería(s) fuera de los marcos de planta.") "")))
+   (setq ok (> (car st) 0))
+@@ -885,12 +894,14 @@
+   (setq rc (vl-catch-all-apply 'vlax-invoke-method (list sh 'Run cmd 0 :vlax-true)))
+   (setq ok (findfile fout))
+   (if (not ok) (princ (strcat "\nEl motor no respondió. Revise IHSMOTOR. Comando: " cmd)))
++  (if (and (not ok) *ihs-api*) (ihs:api-aviso (strcat "El motor no respondió. Comando: " cmd)))
+   ;; 3) leer resultados
+   (if ok (setq res (ihs:pz-leer fout)))
+   (if (and ok (/= (car (car res)) "OK"))
+     (progn
+       (setq ok nil)
+       (princ (strcat "\nError del motor: " (cadr (car res))))
++      (if *ihs-api* (ihs:api-aviso (strcat "Error del motor: " (cadr (car res)))))
+       (foreach l (cdr res) (if (= (car l) "MSG") (princ (strcat "\n  " (last l)))))))
+   (if ok (ihs:pz-aplicar res nivs sh))
+   (vlax-release-object sh))
+@@ -961,7 +972,7 @@
+                                (nth 6 r) (rtos (atof (nth 5 r)) 2 2) (nth 7 r) (nth 8 r))
+                          rows)))
+       (princ (strcat "\nRegistros calculados: " (itoa n) "."))
+-      (if (setq p (ihs:pedir-tabla))
++      (if (setq p (if *ihs-api* (ihs:api-tabla-pt) (ihs:pedir-tabla)))
+         (ihs:tabla p "REGISTROS SANITARIOS (CÁLCULO)"
+                    '(("REG." 14 "MC") ("NIVEL" 30 "ML") ("MEDIDA (cm)" 24 "MC") ("PROF. (m)" 18 "MC")
+                      ("LLEGA A" 26 "MC") ("DIST. (m)" 16 "MC"))
+@@ -976,14 +987,26 @@
+     (setq txt (cons (strcat "[" (nth 1 l) "] mueble " (nth 7 l) "  P = " (nth 5 l) " m.c.a."
+                             (if (= (nth 6 l) "0") "  (insuficiente)" ""))
+                     txt)))
++  (if (and txt *ihs-api*) (setq *ihs-api-informe* (reverse txt) txt nil))
+   (if txt
+     (ihs:dlg-lista "Resultados del motor Instalaciones NTC" (reverse txt)
+                    (strcat (itoa ch) " tubería(s) con diámetro nuevo"
+                            (if (and abrir (findfile (car abrir))) "  |  memoria Word generada" ""))))
+   ;; bomba colocada contra la requerida
+   (if bombas (ihs:pz-revisar-bombas (reverse bombas)))
++  ;; resultado para la API
++  (if *ihs-api*
++    (setq *ihs-api-calc-res*
++           (list (cons "tuberias_cambiadas" ch) (cons "tuberias_divididas" dv) (cons "puntos_revisar" nmal)
++                 (cons "registros" (length regs))
++                 (cons "memoria" (if (and abrir (findfile (car abrir))) (car abrir)))
++                 (cons "hidro" (if (and hidro (findfile hidro)) hidro))
++                 (cons "sistemas" (mapcar '(lambda (s) (ihs:api-obj (list (cons "sistema" (nth 1 s))
++                                                                          (cons "ok" (if (= (nth 2 s) "1") T 'FALSE))
++                                                                          (cons "texto" (nth 4 s)))))
++                                          (reverse sisres))))))
+   ;; 7) abrir memoria
+-  (if (and abrir (findfile (car abrir)))
++  (if (and (not *ihs-api*) abrir (findfile (car abrir)))
+     (progn
+       (initget "Si No")
+       (if (= "Si" (getkword (strcat "\n¿Abrir la memoria de cálculo " (car abrir) "? [Si/No] <No>: ")))
+@@ -991,7 +1014,7 @@
+   (if (and hidro (findfile hidro))
+     (progn
+       (princ (strcat "\nProyecto para Instalaciones NTC: " hidro))
+-      (ihs:ntc-abrir sh hidro))))
++      (if (not *ihs-api*) (ihs:ntc-abrir sh hidro)))))
+ 
+ ;; Instalaciones NTC (interfaz gráfica) junto al puente, en motor\dist o la que se eligió antes
+ (defun ihs:ntc-exe (/ f m d)

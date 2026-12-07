@@ -1,0 +1,562 @@
+;;; ===========================================================================
+;;;  API SIN DIÁLOGOS (para el MCP de AutoCAD y para scripts)
+;;;
+;;;  Todo lo que hacen IHSTUB, salidas a mueble, IHSSIMB, IHSREG e IHSCALCULAR, pero con los datos
+;;;  como argumentos: no abre cuadros de diálogo ni pregunta nada en la línea de comandos.
+;;;
+;;;  Uso desde fuera (MCP):
+;;;    1) escribir UNA forma LISP en  %TEMP%\ihs_api\entrada.lsp, por ejemplo
+;;;         ("id-123" (ihs:api-tub "AF" "CPVC" "19" ((0 0) (5 0) (5 3)) (("tramo" . "RAM"))))
+;;;       (el texto "id-123" es opcional y regresa en la respuesta)
+;;;    2) mandar el comando IHSAPI a AutoCAD (SendCommand "IHSAPI\n")
+;;;    3) leer %TEMP%\ihs_api\salida.json : {"id":..,"ok":true|false,"result":..,"error":..,"avisos":[..]}
+;;;  Desde LISP: (ihs:api-ejecutar '(ihs:api-info nil))  -> cadena JSON
+;;;
+;;;  Seguridad: solo se ejecutan las funciones de *ihs-api-funcs*, con APPLY (los argumentos
+;;;  son datos, nunca se evalúan).
+;;;  Coordenadas: SIEMPRE en el SCU universal (WCS), en unidades de dibujo. Ángulos en GRADOS.
+;;;  Nada de este archivo usa el modelador 3D (sin sólidos, regiones ni superficies).
+;;; ===========================================================================
+
+(setq *ihs-api-ver* "1.0")
+(setq *ihs-api* nil)
+(setq *ihs-api-opts* nil)
+(setq *ihs-api-avisos* nil)
+(setq *ihs-api-msg* nil)
+(setq *ihs-api-calc* nil)
+(setq *ihs-api-calc-res* nil)
+(setq *ihs-api-export* nil)
+(setq *ihs-api-informe* nil)
+(setq *ihs-api-funcs*
+  '(ihs:api-version ihs:api-catalogo ihs:api-info ihs:api-config ihs:api-tub ihs:api-mueble
+    ihs:api-simb ihs:api-reg ihs:api-borrar ihs:api-calcular ihs:api-lote))
+
+;;; ---------------------------------------------------------------------------
+;;;  Utilerías
+;;; ---------------------------------------------------------------------------
+;; error controlado: el mensaje llega tal cual en "error"
+(defun ihs:api-falla (msg)
+  (setq *ihs-api-msg* msg)
+  (exit))
+(defun ihs:api-aviso (msg)
+  (setq *ihs-api-avisos* (cons msg *ihs-api-avisos*))
+  msg)
+;; objeto JSON: (ihs:api-obj '(("k" . v) ...))
+(defun ihs:api-obj (al) (cons 'OBJ al))
+;; opción de una lista de asociación (("clave" . valor) ...), clave sin importar mayúsculas
+(defun ihs:api-get (al k def / r)
+  (foreach p (if (listp al) al nil)
+    (if (and (not r) (listp p) (= (type (car p)) 'STR) (= (strcase (car p)) (strcase k)))
+      (setq r p)))
+  (if r (cdr r) def))
+;; opción del cálculo en curso (la usan 45_puente.lsp en modo API)
+(defun ihs:api-opc (k def) (ihs:api-get *ihs-api-calc* k def))
+;; número o texto -> texto ("19", 19, 19.0 -> "19")
+(defun ihs:api-txt (x)
+  (cond ((= (type x) 'STR) (vl-string-trim " " x))
+        ((= (type x) 'INT) (itoa x))
+        ((= (type x) 'REAL) (if (equal x (fix x) 1e-9) (itoa (fix x)) (rtos x 2 2)))
+        ((not x) "")
+        (T (vl-princ-to-string x))))
+(defun ihs:api-num (x def)
+  (cond ((numberp x) (float x))
+        ((and (= (type x) 'STR) (/= (vl-string-trim " " x) "")) (atof (vl-string-translate "," "." x)))
+        (T def)))
+;; punto (x y [z]) con números -> (x y z) reales
+(defun ihs:api-pt (p)
+  (if (and (listp p) (>= (length p) 2) (numberp (car p)) (numberp (cadr p)))
+    (list (float (car p)) (float (cadr p)) (if (numberp (caddr p)) (float (caddr p)) 0.0))
+    (ihs:api-falla (strcat "Punto no válido: " (vl-prin1-to-string p) ". Use (x y) o (x y z) en el SCU universal."))))
+(defun ihs:api-ang (opts / a)
+  (setq a (ihs:api-get opts "ang" nil))
+  (if (numberp a)
+    (* pi (/ (float a) 180.0))
+    (angle '(0 0 0) (getvar "UCSXDIR"))))
+(defun ihs:api-sino (x)
+  (cond ((not x) nil)
+        ((= x 'FALSE) nil)
+        ((= (type x) 'STR) (not (member (strcase (vl-string-trim " " x)) '("" "NO" "0" "FALSE" "NIL"))))
+        ((numberp x) (/= x 0))
+        (T T)))
+(defun ihs:api-ent (h / e)
+  (if (and (= (type h) 'STR) (setq e (handent h)) (entget e)) e
+    (ihs:api-falla (strcat "No existe la entidad con handle " (ihs:api-txt h) "."))))
+;; dos decimales para que el JSON quede corto
+(defun ihs:api-r (x) (/ (fix (+ (* x 1000.0) (if (< x 0) -0.5 0.5))) 1000.0))
+(defun ihs:api-ptj (p) (list (ihs:api-r (car p)) (ihs:api-r (cadr p))))
+
+;;; ---------------------------------------------------------------------------
+;;;  JSON
+;;;  (OBJ ("k" . v) ...) -> objeto ; lista -> arreglo ; cadena, entero, real ; T -> true ; nil -> null
+;;;  el símbolo FALSE -> false
+;;; ---------------------------------------------------------------------------
+(defun ihs:api-json (x / l)
+  (cond
+    ((not x) "null")
+    ((= x T) "true")
+    ((= x 'FALSE) "false")
+    ((= (type x) 'STR) (ihs:jesc x))
+    ((= (type x) 'INT) (itoa x))
+    ((= (type x) 'REAL) (ihs:jnum x))
+    ((= (type x) 'ENAME) (ihs:jesc (ihs:handle x)))
+    ((and (listp x) (= (car x) 'OBJ))
+     (foreach p (cdr x)
+       (setq l (cons (strcat (ihs:jesc (ihs:api-txt (car p))) ":" (ihs:api-json (cdr p))) l)))
+     (strcat "{" (ihs:join (reverse l) ",") "}"))
+    ((and (listp x) (cdr x) (atom (cdr x)))          ; par punteado suelto -> [a,b]
+     (strcat "[" (ihs:api-json (car x)) "," (ihs:api-json (cdr x)) "]"))
+    ((listp x)
+     (foreach v x (setq l (cons (ihs:api-json v) l)))
+     (strcat "[" (ihs:join (reverse l) ",") "]"))
+    (T (ihs:jesc (vl-princ-to-string x)))))
+
+;;; ---------------------------------------------------------------------------
+;;;  DESPACHADOR
+;;; ---------------------------------------------------------------------------
+;; valida y ejecuta una forma (funcion arg1 arg2 ...). Devuelve (ok resultado-o-error)
+(defun ihs:api-aplicar (forma / r)
+  (cond
+    ((not (and (listp forma) forma (member (car forma) *ihs-api-funcs*)))
+     (list nil (strcat "Función no permitida: " (vl-prin1-to-string (if (listp forma) (car forma) forma))
+                       ". Use una de: " (ihs:join (mapcar 'vl-princ-to-string *ihs-api-funcs*) ", "))))
+    (T
+     (setq *ihs-api-msg* nil)
+     (setq r (vl-catch-all-apply (car forma) (cdr forma)))
+     (if (vl-catch-all-error-p r)
+       (list nil (cond (*ihs-api-msg*) (T (vl-catch-all-error-message r))))
+       (list T r)))))
+
+;; ejecuta la forma dentro de un solo grupo de deshacer y devuelve el texto JSON
+(defun ihs:api-ejecutar (forma / id r ok)
+  (if (and (listp forma) (= (type (car forma)) 'STR))
+    (setq id (car forma) forma (cadr forma)))
+  (setq *ihs-api-avisos* nil)
+  (ihs:start '("ATTREQ" "OSMODE"))
+  (setvar "ATTREQ" 0)
+  (setvar "OSMODE" 0)
+  (setq *ihs-api* T)
+  (setq r (vl-catch-all-apply 'ihs:api-aplicar (list forma)))
+  (setq *ihs-api* nil *ihs-api-calc* nil)
+  (if (vl-catch-all-error-p r) (setq r (list nil (vl-catch-all-error-message r))))
+  (ihs:end)
+  (ihs:api-json
+    (ihs:api-obj
+      (list (cons "id" id)
+            (cons "ok" (if (car r) T 'FALSE))
+            (cons "result" (if (car r) (cadr r)))
+            (cons "error" (if (not (car r)) (cadr r)))
+            (cons "avisos" (reverse *ihs-api-avisos*))))))
+
+;; carpeta de intercambio %TEMP%\ihs_api\
+(defun ihs:api-dir (/ d)
+  (setq d (strcat (getenv "TEMP") "\\ihs_api"))
+  (if (not (vl-file-directory-p d)) (vl-mkdir d))
+  (strcat d "\\"))
+
+;; lee el archivo completo como texto
+(defun ihs:api-leer (f / fh l s)
+  (setq s "")
+  (if (setq fh (ihs:open f "r"))
+    (progn
+      (while (setq l (read-line fh)) (setq s (strcat s l " ")))
+      (close fh)))
+  s)
+
+;; escribe el JSON en un temporal y lo renombra, para que quien lee nunca vea un archivo a medias
+(defun ihs:api-escribir (f txt / tmp fh)
+  (setq tmp (strcat f ".tmp"))
+  (if (findfile tmp) (vl-file-delete tmp))
+  (if (setq fh (ihs:open tmp "w"))
+    (progn
+      (write-line txt fh)
+      (close fh)
+      (if (findfile f) (vl-file-delete f))
+      (vl-file-rename tmp f))))
+
+;;; IHSAPI - ejecuta %TEMP%\ihs_api\entrada.lsp y deja la respuesta en salida.json
+(defun c:IHSAPI (/ d fin fout s forma r)
+  (setq d (ihs:api-dir) fin (strcat d "entrada.lsp") fout (strcat d "salida.json"))
+  (setq s (if (findfile fin) (ihs:api-leer fin) ""))
+  (setq forma (if (/= (vl-string-trim " " s) "") (vl-catch-all-apply 'read (list s))))
+  (setq r
+    (cond
+      ((= (vl-string-trim " " s) "")
+       (ihs:api-json (ihs:api-obj (list (cons "ok" 'FALSE) (cons "error" (strcat "No hay petición en " fin))))))
+      ((vl-catch-all-error-p forma)
+       (ihs:api-json (ihs:api-obj (list (cons "ok" 'FALSE)
+                                        (cons "error" (strcat "La petición no se pudo leer: " (vl-catch-all-error-message forma)))))))
+      (T (ihs:api-ejecutar forma))))
+  (ihs:api-escribir fout r)
+  (vl-file-delete fin)
+  (princ (strcat "\nIHSAPI: respuesta en " fout))
+  (princ))
+
+;;; ---------------------------------------------------------------------------
+;;;  FUNCIONES DE LA API
+;;; ---------------------------------------------------------------------------
+;; varias formas en un solo grupo de deshacer: (ihs:api-lote ((ihs:api-tub ...) (ihs:api-mueble ...)))
+;; cada una se valida contra *ihs-api-funcs*; si una falla, las demás siguen
+(defun ihs:api-lote (formas / l)
+  (foreach f formas
+    (setq l (cons (ihs:api-obj (list (cons "ok" (if (car (setq f (ihs:api-aplicar f))) T 'FALSE))
+                                     (cons "result" (if (car f) (cadr f)))
+                                     (cons "error" (if (not (car f)) (cadr f)))))
+                  l)))
+  (reverse l))
+
+(defun ihs:api-version ()
+  (ihs:api-obj
+    (list (cons "ihs" *ihs-ver*) (cons "api" *ihs-api-ver*)
+          (cons "dibujo" (getvar "DWGNAME")) (cons "carpeta" (getvar "DWGPREFIX"))
+          (cons "escala" (ihs:esc)) (cons "unidades" (ihs:cfg "UNI" "m"))
+          (cons "u_por_metro" (ihs:u)) (cons "u_por_mm_papel" (ihs:fe))
+          (cons "motor" (ihs:motor)) (cons "funciones" (mapcar 'vl-princ-to-string *ihs-api-funcs*)))))
+
+;; sistemas, materiales, diámetros, tramos, trayectorias, muebles y símbolos que acepta la API
+(defun ihs:api-catalogo ()
+  (ihs:api-obj
+    (list
+      (cons "sistemas"
+            (mapcar '(lambda (s)
+                       (ihs:api-obj
+                         (list (cons "clave" (nth 0 s)) (cons "nombre" (nth 1 s)) (cons "capa" (nth 2 s))
+                               (cons "familia" (nth 7 s)) (cons "diametro_def" (nth 8 s))
+                               (cons "gravedad" (if (ihs:grav-p (car s)) T 'FALSE))
+                               (cons "materiales" (mapcar 'car (ihs:mats (nth 7 s))))
+                               (cons "diametros" (ihs:diams (nth 7 s)))
+                               (cons "tramos" (ihs:tramos-de (car s))))))
+                    *ihs-sis*))
+      (cons "trayectorias" (mapcar '(lambda (v) (ihs:api-obj (list (cons "clave" (car v)) (cons "nombre" (cadr v))))) *ihs-via*))
+      (cons "muebles"
+            (mapcar '(lambda (m)
+                       (ihs:api-obj
+                         (list (cons "abr" (nth 1 m)) (cons "nombre" (nth 0 m)) (cons "um_priv" (nth 2 m))
+                               (cons "um_pub" (nth 3 m)) (cons "agua_caliente" (if (nth 4 m) T 'FALSE))
+                               (cons "ud" (nth 6 m)) (cons "desague_mm" (nth 7 m))
+                               (cons "altura_def" (cond ((cdr (assoc (nth 1 m) *ihs-mueble-h*))) ("0.60"))))))
+                    *ihs-muebles*))
+      (cons "simbolos"
+            (mapcar '(lambda (s)
+                       (ihs:api-obj
+                         (list (cons "nombre" (nth 0 s)) (cons "desc" (nth 1 s)) (cons "cat" (nth 2 s))
+                               (cons "atributos" (mapcar '(lambda (a) (ihs:api-obj (list (cons "tag" (car a)) (cons "def" (nth 2 a)))))
+                                                         (vl-remove-if '(lambda (a) (nth 6 a)) (nth 5 s)))))))
+                    *ihs-simbolos*)))))
+
+;; cambia la configuración del dibujo: (("ESC" . 50) ("UNI" . "m") ("UMC" . "PUB") ...). Devuelve los valores anteriores.
+(defun ihs:api-config (al / ant esc)
+  (foreach p al
+    (if (and (listp p) (= (type (car p)) 'STR))
+      (progn
+        (setq ant (cons (cons (strcase (car p)) (ihs:cfg (strcase (car p)) nil)) ant))
+        (if (member (strcase (car p)) '("ESC" "UNI")) (setq esc T))
+        (ihs:setcfg (strcase (car p)) (cdr p)))))
+  (if esc (ihs:escala-vars))
+  (ihs:api-obj (reverse ant)))
+
+;;; ---------------------------------------------------------------------------
+;;;  TUBERÍA (como IHSTUB)
+;;;  (ihs:api-tub sis mat dia pts opts)
+;;;   opts: pend (%), via (LO PS MR PL EN), tramo, clave, etq (T), flu (T en gravedad), giro ("C"|"R"),
+;;;         cal (agua caliente para el radio de doblez), fijo (el cálculo no cambia el Ø)
+;;; ---------------------------------------------------------------------------
+(defun ihs:api-mat (fam mat / l r)
+  (setq l (ihs:mats fam) mat (ihs:api-txt mat))
+  (foreach m l (if (and (not r) (= (strcase (car m)) (strcase mat))) (setq r (car m))))
+  (foreach m l (if (and (not r) (= (strcase (cadr m)) (strcase mat))) (setq r (car m))))
+  (if r r
+    (ihs:api-falla (strcat "Material «" mat "» no existe para la familia " fam ". Opciones: "
+                           (ihs:join (mapcar 'car l) " | ")))))
+
+(defun ihs:api-tub (sis mat dia pts opts / fam pend via tp cl etq flu giro cal dat e lay n)
+  (setq sis (strcase (ihs:api-txt sis)))
+  (if (not (ihs:sis sis))
+    (ihs:api-falla (strcat "Sistema «" sis "» no existe. Opciones: " (ihs:join (mapcar 'car *ihs-sis*) " "))))
+  (setq fam (ihs:sis-fam sis)
+        mat (ihs:api-mat fam mat)
+        dia (ihs:api-txt dia))
+  (if (not (member dia (ihs:diams fam)))
+    (ihs:api-falla (strcat "Ø " dia " mm no es comercial para " fam ". Opciones: " (ihs:join (ihs:diams fam) " "))))
+  (if (not (and (listp pts) (> (length pts) 1)))
+    (ihs:api-falla "La tubería necesita al menos 2 puntos."))
+  (setq pts (mapcar 'ihs:api-pt pts))
+  (setq pend (if (ihs:grav-p sis) (ihs:api-num (ihs:api-get opts "pend" nil) (if (= sis "VEN") 0.0 2.0)) 0.0)
+        via (if (ihs:grav-p sis) "" (strcase (ihs:api-txt (ihs:api-get opts "via" ""))))
+        tp (strcase (ihs:api-txt (ihs:api-get opts "tramo" "")))
+        cl (strcase (ihs:api-txt (ihs:api-get opts "clave" "")))
+        etq (ihs:api-sino (ihs:api-get opts "etq" T))
+        flu (ihs:api-sino (ihs:api-get opts "flu" (ihs:grav-p sis)))
+        giro (strcase (ihs:api-txt (ihs:api-get opts "giro" "C")))
+        cal (ihs:api-sino (ihs:api-get opts "cal" (member sis '("AC" "RAC")))))
+  (if (not (assoc via *ihs-via*))
+    (ihs:api-falla (strcat "Trayectoria «" via "» no existe. Opciones: " (ihs:join (mapcar 'car *ihs-via*) " "))))
+  (if (not (member tp (ihs:tramos-de sis)))
+    (ihs:api-falla (strcat "Tipo de tramo «" tp "» no va en " sis ". Opciones: " (ihs:join (ihs:tramos-de sis) " "))))
+  (if (not (member tp '("DIS" "RAM"))) (setq cl ""))
+  (if (not (member giro '("C" "R"))) (setq giro "C"))      ; "P" preguntaría en cada esquina
+  ;; misma lista que devuelve el cuadro de IHSTUB
+  (setq dat (list sis mat dia pend via etq flu (ihs:cfg "ETQLON" nil) giro cal tp cl))
+  (setq lay (ihs:capa-sis sis))
+  (ihs:paso "API: crear tubería")
+  (setq e (ihs:pl pts nil lay))
+  (ihs:setdata7 e sis mat dia pend via tp cl)
+  (if (ihs:api-sino (ihs:api-get opts "fijo" nil)) (ihs:fijo-put e T))
+  (ihs:paso "API: dobleces")
+  (ihs:giros e dat)
+  (if (not (entget e)) (setq e (entlast)))
+  (ihs:paso "API: nudos")
+  (setq n (ihs:nudos e))
+  (if (> n 0) (ihs:api-aviso "Se creó una tee sobre una tubería existente."))
+  (ihs:paso "API: etiquetas")
+  (ihs:auto-etq e etq flu)
+  (ihs:paso "API: puntos de revisión")
+  (ihs:marcar-nudos)
+  (ihs:api-obj
+    (list (cons "handle" (ihs:handle e)) (cons "capa" lay) (cons "sistema" sis) (cons "material" mat)
+          (cons "diametro" dia) (cons "pendiente" pend) (cons "tramo" tp) (cons "clave" cl)
+          (cons "largo_m" (ihs:api-r (/ (ihs:largo e) (ihs:u)))) (cons "tees" n))))
+
+;;; ---------------------------------------------------------------------------
+;;;  SALIDA A MUEBLE (como el cuadro de muebles)
+;;;  (ihs:api-mueble abr punto opts)
+;;;   opts: tipo (AF AC AFAC DES), h (m sobre N.P.T.), id (para la 2.ª salida del mismo mueble), ang,
+;;;         calentador: cal_tipo (DEP|PASO), cal_cap (litros o l/min)
+;;;         toma para equipo: teq_desc, teq_q (l/min), teq_pmin (m.c.a.), teq_d (texto, 1")
+;;; ---------------------------------------------------------------------------
+(defun ihs:api-mueble (abr p opts / m tipo sinac h id eq ang a e k v ds q pm dd)
+  (setq abr (strcase (ihs:api-txt abr)) m (ihs:mueble-abr abr))
+  (if (not m)
+    (ihs:api-falla (strcat "Mueble «" abr "» no existe. Opciones: " (ihs:join (mapcar 'cadr *ihs-muebles*) " "))))
+  (setq p (ihs:api-pt p) sinac (not (nth 4 m))
+        tipo (strcase (ihs:api-txt (ihs:api-get opts "tipo" ""))))
+  (cond
+    ((= abr "COL") (setq tipo "DES"))
+    ((= abr "CAL")
+     (setq tipo "AF"
+           k (strcase (ihs:api-txt (ihs:api-get opts "cal_tipo" "DEP"))))
+     (if (wcmatch k "PASO*")
+       (setq v (ihs:api-num (ihs:api-get opts "cal_cap" nil) 16.0)
+             eq (list (strcat "PASO " (ihs:num-txt v)) (strcat "PASO " (ihs:num-txt v) " L/MIN")))
+       (setq v (ihs:api-num (ihs:api-get opts "cal_cap" nil) 114.0)
+             eq (list (strcat "DEP " (ihs:num-txt v)) (strcat "DEP. " (ihs:num-txt v) " L")))))
+    ((= abr "TEQ")
+     (setq ds (vl-string-translate ";=" ",-" (strcase (ihs:api-txt (ihs:api-get opts "teq_desc" "ALBERCA"))))
+           q (ihs:api-num (ihs:api-get opts "teq_q" nil) 60.0)
+           pm (ihs:api-num (ihs:api-get opts "teq_pmin" nil) 10.0)
+           dd (vl-string-translate ";=" ",-" (ihs:api-txt (ihs:api-get opts "teq_d" "1\""))))
+     (setq eq (list (strcat "Q=" (rtos q 2 2) ";PMIN=" (rtos pm 2 2) ";D=" dd ";DESC=" ds)
+                    (strcat "TOMA P/EQUIPO " ds " %%C" dd " " (ihs:num-txt q) " l/min")))
+     (if (not (member tipo '("AF" "AC" "AFAC"))) (setq tipo "AF")))
+    ((and sinac (= (nth 6 m) 0)) (setq tipo "AF"))
+    (sinac
+     (if (not (member tipo '("AF" "DES")))
+       (progn (if (/= tipo "") (ihs:api-aviso (strcat (nth 0 m) " no lleva agua caliente: salida de agua fría.")))
+              (setq tipo "AF"))))
+    ((not (member tipo '("AF" "AC" "AFAC" "DES"))) (setq tipo "AF")))
+  (setq h (if (= tipo "DES") "0"
+            (ihs:api-txt (ihs:api-get opts "h" (cond ((cdr (assoc abr *ihs-mueble-h*))) ("0.60"))))))
+  (setq id (strcase (ihs:api-txt (ihs:api-get opts "id" ""))))
+  (if (= id "") (setq id (ihs:id-siguiente abr)))
+  (setq ang (ihs:api-ang opts))
+  (setq a (ihs:mueble-atts m h tipo id))
+  (if (and eq (/= tipo "DES"))
+    (setq a (subst (cons "SAL" (if (= abr "CAL")
+                                 (strcat (cadr eq) " - " (cdr (assoc "SAL" a)))
+                                 (strcat (cadr eq) " h=" h "m")))
+                   (assoc "SAL" a) a)))
+  (setq e (ihs:insertar "IHS_SAM" p ang (ihs:fe) (ihs:capa-salida tipo) a))
+  (if eq (ihs:eq-put e (car eq)))
+  (ihs:api-obj (list (cons "handle" (ihs:handle e)) (cons "id" id) (cons "tipo" tipo) (cons "h" h)
+                     (cons "capa" (cdr (assoc 8 (entget e)))))))
+
+;;; ---------------------------------------------------------------------------
+;;;  SÍMBOLO (como IHSSIMB)
+;;;  (ihs:api-simb nombre punto opts)
+;;;   opts: ang, atts (("TAG" . "valor") ...)
+;;;         bombas: hp, nbombas, arreglo (1 paralelo, 2 serie), reserva, hsucc, bom (texto IHS_BOM)
+;;;         montantes: num (SAF-1, BAN-1...)   coladera pluvial: area (m2)   válvulas: vertical (T)
+;;; ---------------------------------------------------------------------------
+(defun ihs:api-simb (n p opts / s ang atts v hp nb arr res hs bom e ua)
+  (setq n (strcase (ihs:api-txt n)))
+  (if (not (wcmatch n "IHS_*")) (setq n (strcat "IHS_" n)))
+  (if (not (setq s (ihs:simb n)))
+    (ihs:api-falla (strcat "Símbolo «" n "» no existe. Vea ihs:api-catalogo.")))
+  (setq p (ihs:api-pt p) ang (ihs:api-ang opts) ua (ihs:api-get opts "atts" nil))
+  (if (= n "IHS_CALENT")
+    (ihs:api-aviso "IHS_CALENT es solo dibujo: para el cálculo use ihs:api-mueble con CAL."))
+  (if (member n *ihs-bloques-bomba*)
+    (progn
+      (setq hp (ihs:hp-txt (ihs:api-txt (ihs:api-get opts "hp" (ihs:bdef n nil "HP" (if (= n "IHS_BOMBACI") "10 HP" "1/2 HP")))))
+            nb (max 1 (fix (ihs:api-num (ihs:api-get opts "nbombas" nil) (atof (ihs:bdef n nil "NBOMBAS" "1")))))
+            arr (if (> nb 1) (if (= 2 (fix (ihs:api-num (ihs:api-get opts "arreglo" nil) 1.0))) 2 1) 0)
+            res (max 0 (fix (ihs:api-num (ihs:api-get opts "reserva" nil) (atof (ihs:bdef n nil "RESERVA" "0")))))
+            hs (ihs:api-num (ihs:api-get opts "hsucc" nil) (atof (ihs:bdef n nil "HSUCC" "2.0")))
+            bom (ihs:api-txt (ihs:api-get opts "bom" "")))
+      (setq atts (append (list (cons "EQUIPO" (ihs:equipo-txt hp nb arr res)) (cons "HP" hp)
+                               (cons "NBOMBAS" (itoa nb)) (cons "ARREGLO" (itoa arr))
+                               (cons "RESERVA" (itoa res)) (cons "HSUCC" (rtos hs 2 2)))
+                         (if (/= bom "") (list (cons "_BOM" bom)))))))
+  (if (member n *ihs-bloques-col*)
+    (setq atts (list (cons "NUM" (strcase (ihs:api-txt (ihs:api-get opts "num"
+                                   (cond ((ihs:cfg (strcat "MONT_" n) nil))
+                                         ((cdr (assoc n '(("IHS_BAN" . "BAN-1") ("IHS_BAJ" . "BAJ-1") ("IHS_BAP" . "BAP-1")))))
+                                         ("SAF-1")))))))))
+  (foreach a (nth 5 s)
+    (if (and (not (nth 6 a)) (not (member (car a) *ihs-tags-bomba*)) (/= (car a) "NUM"))
+      (progn
+        (setq v (ihs:api-txt (ihs:api-get ua (car a) (ihs:cfg (strcat "ATT_" n "_" (car a)) (nth 2 a)))))
+        (if (and (= (car a) "PRES") (/= v "") (not (wcmatch (strcase v) "*[A-Z]*")))
+          (setq v (strcat v " m.c.a.")))
+        (setq atts (cons (cons (car a) v) atts)))))
+  (setq e (ihs:insertar n p ang (ihs:fe) (ihs:simb-capa n) atts))
+  (ihs:attr-legible e)
+  (if (= n "IHS_COLPL")
+    (ihs:area-put e (ihs:api-num (ihs:api-get opts "area" nil) (ihs:cfg "AREACP" 50.0))))
+  (if (member n *ihs-real-valv*)
+    (ihs:vvert-put e (ihs:api-sino (ihs:api-get opts "vertical" nil))))
+  (ihs:api-obj (list (cons "handle" (ihs:handle e)) (cons "nombre" n) (cons "capa" (cdr (assoc 8 (entget e))))
+                     (cons "atributos" (ihs:api-obj (ihs:getatts e))))))
+
+;;; ---------------------------------------------------------------------------
+;;;  REGISTRO SANITARIO (como IHSREG)
+;;;  (ihs:api-reg punto opts)
+;;;   opts: tipo (C ciego | K coladera), nt, na (m), med ("60x80"), ang, etq (punto de la etiqueta)
+;;; ---------------------------------------------------------------------------
+(defun ihs:api-reg (p opts / tp nt na prof med x num nm e lay lbl q ang)
+  (setq p (ihs:api-pt p) ang (ihs:api-ang opts)
+        lay (ihs:capa-extra "IS-REG")
+        tp (strcase (ihs:api-txt (ihs:api-get opts "tipo" "C"))))
+  (setq tp (if (wcmatch tp "K*,COL*") "K" "C"))
+  (setq nt (ihs:api-num (ihs:api-get opts "nt" nil) (ihs:cfg "REGNT" 0.0)))
+  (ihs:setcfg "REGNT" nt)
+  (setq na (ihs:api-num (ihs:api-get opts "na" nil) (- nt 0.45))
+        prof (- nt na))
+  (if (<= prof 0) (ihs:api-falla "El nivel de arrastre N.A. debe quedar abajo del nivel de tapa N.T."))
+  (setq med (cond ((<= prof 1.0) "40X60") ((<= prof 1.5) "50X70") (T "60X80")))
+  (if (> prof 1.8)
+    (ihs:api-aviso (strcat "Profundidad " (rtos prof 2 2) " m > 1.80 m: se recomienda POZO DE VISITA.")))
+  (if (setq x (ihs:api-get opts "med" nil))
+    (if (setq x (ihs:reg-medtxt (ihs:api-txt x)))
+      (setq med x)
+      (ihs:api-aviso (strcat "Medida no entendida; se usa " med "."))))
+  (setq num (1+ (ihs:cfg "REGNUM" 0)))
+  (ihs:setcfg "REGNUM" num)
+  (setq nm (strcat "IHS_REG" med "_" tp))
+  (setq e (ihs:insertar nm p ang (ihs:u) lay nil))
+  (entmod (append (entget e) (list (list -3 (list "IHS_REG" (cons 1000 (strcat "R-" (itoa num)))
+                                                  (cons 1040 nt) (cons 1040 na) (cons 1000 med))))))
+  (setq lbl (strcat "R-" (itoa num) "\\P" (ihs:reg-medm med) " (interior)" (if (= tp "K") " c/coladera" "")
+                    "\\PN.T. " (ihs:nivstr nt) "\\PN.A. " (ihs:nivstr na)))
+  (if (setq q (ihs:api-get opts "etq" nil))
+    (progn (setq q (ihs:api-pt q))
+           (ihs:ln p q lay)
+           (ihs:mtxt q (* 0.9 (ihs:txh)) 0.0 lbl lay))
+    (ihs:mtxt (polar p 0.0 (* 0.6 (ihs:u))) (* 0.9 (ihs:txh)) 0.0 lbl lay))
+  (ihs:api-obj (list (cons "handle" (ihs:handle e)) (cons "num" (strcat "R-" (itoa num))) (cons "medida" med)
+                     (cons "nt" nt) (cons "na" na) (cons "prof" (ihs:api-r prof)))))
+
+;;; ---------------------------------------------------------------------------
+;;;  BORRAR objetos IHS por handle (solo tuberías, salidas, símbolos y registros de IHS)
+;;; ---------------------------------------------------------------------------
+(defun ihs:api-ihs-p (e)
+  (or (ihs:getdata e)
+      (and (= (cdr (assoc 0 (entget e))) "INSERT") (wcmatch (strcase (cond ((ihs:blk-ihs e)) (""))) "IHS_*"))))
+(defun ihs:api-borrar (handles / e n no)
+  (setq n 0)
+  (foreach h (if (listp handles) handles (list handles))
+    (setq e (if (= (type h) 'STR) (handent h)))
+    (cond
+      ((not (and e (entget e))) (setq no (cons h no)))
+      ((not (ihs:api-ihs-p e)) (setq no (cons h no)) (ihs:api-aviso (strcat h " no es un objeto IHS: no se borró.")))
+      (T (entdel e) (setq n (1+ n)))))
+  (if (> n 0) (ihs:marcar-nudos))
+  (ihs:api-obj (list (cons "borrados" n) (cons "no_borrados" (reverse no)))))
+
+;;; ---------------------------------------------------------------------------
+;;;  INFO: lo que hay de IHS en el espacio modelo
+;;;  opts: puntos (T = vértices de cada tubería), sistema ("AF"...) para filtrar
+;;; ---------------------------------------------------------------------------
+(defun ihs:api-info (opts / ss i e d tubs sals sims regs pts fil x a nm ed)
+  (setq pts (ihs:api-sino (ihs:api-get opts "puntos" nil))
+        fil (strcase (ihs:api-txt (ihs:api-get opts "sistema" ""))))
+  (if (setq ss (ssget "_X" '((0 . "LINE,LWPOLYLINE,POLYLINE,ARC") (410 . "Model") (-3 ("IHS")))))
+    (repeat (setq i (sslength ss))
+      (setq e (ssname ss (setq i (1- i))) d (ihs:getdata e))
+      (if (and d (or (= fil "") (= fil (car d))))
+        (setq tubs (cons (ihs:api-obj
+                           (append
+                             (list (cons "handle" (ihs:handle e)) (cons "sistema" (nth 0 d)) (cons "material" (nth 1 d))
+                                   (cons "diametro" (nth 2 d)) (cons "pendiente" (nth 3 d)) (cons "via" (nth 4 d))
+                                   (cons "tramo" (nth 5 d)) (cons "clave" (nth 6 d))
+                                   (cons "fijo" (if (ihs:fijo-p e) T 'FALSE))
+                                   (cons "largo_m" (ihs:api-r (/ (ihs:largo e) (ihs:u))))
+                                   (cons "ini" (ihs:api-ptj (vlax-curve-getstartpoint e)))
+                                   (cons "fin" (ihs:api-ptj (vlax-curve-getendpoint e))))
+                             (if (and pts (= (cdr (assoc 0 (entget e))) "LWPOLYLINE"))
+                               (list (cons "puntos" (mapcar '(lambda (p) (ihs:api-ptj (cdr p)))
+                                                            (vl-remove-if-not '(lambda (p) (= (car p) 10)) (entget e))))))))
+                         tubs)))))
+  (if (setq ss (ssget "_X" '((0 . "INSERT") (410 . "Model"))))
+    (repeat (setq i (sslength ss))
+      (setq e (ssname ss (setq i (1- i))) ed (entget e) nm (ihs:blk-ihs e))
+      (cond
+        ((setq x (cdr (assoc "IHS_REG" (cdr (assoc -3 (entget e '("IHS_REG")))))))
+         (setq regs (cons (ihs:api-obj (list (cons "handle" (ihs:handle e)) (cons "num" (cdr (nth 0 x)))
+                                             (cons "nt" (cdr (nth 1 x))) (cons "na" (cdr (nth 2 x)))
+                                             (cons "medida" (cdr (nth 3 x))) (cons "pt" (ihs:api-ptj (cdr (assoc 10 ed))))))
+                          regs)))
+        ((= nm "IHS_SAM")
+         (setq a (ihs:getatts e))
+         (setq sals (cons (ihs:api-obj (list (cons "handle" (ihs:handle e)) (cons "id" (cdr (assoc "ID" a)))
+                                             (cons "mueble" (cdr (assoc "MUEBLE" a))) (cons "abr" (cdr (assoc "ABR" a)))
+                                             (cons "tipo" (cdr (assoc "TIPO" a))) (cons "h" (cdr (assoc "H" a)))
+                                             (cons "equipo" (ihs:eq-get e)) (cons "pt" (ihs:api-ptj (cdr (assoc 10 ed))))))
+                          sals)))
+        ((and nm (wcmatch (strcase nm) "IHS_*") (ihs:simb nm))
+         (setq sims (cons (ihs:api-obj (list (cons "handle" (ihs:handle e)) (cons "nombre" nm)
+                                             (cons "pt" (ihs:api-ptj (cdr (assoc 10 ed))))
+                                             (cons "atributos" (ihs:api-obj (ihs:getatts e)))))
+                          sims))))))
+  (ihs:api-obj (list (cons "tuberias" tubs) (cons "salidas" sals) (cons "simbolos" sims) (cons "registros" regs)
+                     (cons "niveles" (length (ihs:niveles))))))
+
+;;; ---------------------------------------------------------------------------
+;;;  CÁLCULO (como IHSCALCULAR, todo el dibujo, sin preguntas)
+;;;  opts: memoria (T: Word + .hidro), corregir_ids (T: pone en el ID lo que dice el plano),
+;;;        actualizar_bombas (T: sube la potencia del símbolo a la requerida),
+;;;        tabla_registros (punto: inserta la tabla de registros ahí)
+;;;  La bomba o calentador del proyecto: la primera opción del cálculo (o la que ya se escogió).
+;;; ---------------------------------------------------------------------------
+;; ganchos que usa 45_puente.lsp en modo API (en lugar de ventanas y preguntas)
+(defun ihs:api-ids (malos l)
+  (ihs:api-aviso (strcat (itoa (length malos)) " salida(s) con el texto del plano distinto de su ID: " (ihs:join l "; ")
+                         (if (ihs:api-sino (ihs:api-opc "corregir_ids" nil)) " (corregidas con el texto del plano)"
+                           " (el cálculo usa el ID)")))
+  (if (ihs:api-sino (ihs:api-opc "corregir_ids" nil)) "accion" "seguir"))
+(defun ihs:api-tabla-pt (/ p)
+  (setq p (ihs:api-opc "tabla_registros" nil))
+  (if (and (listp p) (numberp (car p))) (ihs:api-pt p)))
+
+(defun ihs:api-calcular (opts / motor r)
+  (setq motor (ihs:motor))
+  (if (= motor "")
+    (ihs:api-falla "No se encontró ihs_puente.exe (o .py). Ubíquelo una vez con el comando IHSMOTOR."))
+  (setq *ihs-api-calc* (if (listp opts) opts nil))
+  (setq *ihs-api-calc-res* nil *ihs-api-export* nil *ihs-api-informe* nil)
+  (ihs:simb-actualizar)
+  (ihs:pz-calcular2 motor)
+  (vl-catch-all-apply 'ihs:tv-diam nil)
+  (setq r *ihs-api-calc-res*)
+  (if (not r)
+    (ihs:api-falla (cond (*ihs-api-export*
+                          (if (= (car *ihs-api-export*) 0) "No hay tuberías IHS que calcular."
+                            "El motor no respondió o regresó un error (vea los avisos y la línea de comandos)."))
+                         (T "El cálculo se canceló antes de exportar la red."))))
+  (ihs:api-obj
+    (append (list (cons "tuberias_exportadas" (car *ihs-api-export*))
+                  (cons "simbolos_exportados" (cadr *ihs-api-export*))
+                  (cons "fuera_de_marcos" (caddr *ihs-api-export*))
+                  (cons "informe" *ihs-api-informe*))
+            r)))
+
+(princ)

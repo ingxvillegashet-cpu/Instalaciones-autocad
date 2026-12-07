@@ -1,0 +1,41 @@
+# API de IHS sin diálogos (src/80_api.lsp), v1.0
+
+Sirve para que el MCP (o cualquier script) dibuje y calcule con IHS sin abrir ventanas ni hacer preguntas.
+Todo lo que hace la API cabe en un solo paso de deshacer (U).
+
+## Cómo se llama
+1. Se escribe UNA forma LISP en `%TEMP%\ihs_api\entrada.lsp`, por ejemplo
+   `("a1" (ihs:api-tub "AF" "CPVC" "19" ((0 0) (5 0) (5 3)) (("tramo" . "RAM"))))`
+2. Se manda el comando `IHSAPI` a AutoCAD.
+3. La respuesta queda en `%TEMP%\ihs_api\salida.json`:
+   `{"id":"a1","ok":true,"result":{...},"error":null,"avisos":[...]}`
+
+Desde LISP también se puede: `(ihs:api-ejecutar '(ihs:api-info nil))` devuelve el texto JSON.
+Solo se ejecutan las funciones `ihs:api-*` de la lista; los argumentos son datos (APPLY, nunca EVAL).
+Coordenadas en el SCU universal (WCS) y en unidades de dibujo; ángulos en grados.
+
+## Funciones
+| Función | Qué hace |
+|---|---|
+| `(ihs:api-version)` | versión, escala, unidades, motor encontrado |
+| `(ihs:api-catalogo)` | sistemas, materiales, diámetros, tramos, trayectorias, muebles y símbolos válidos |
+| `(ihs:api-info opts)` | tuberías, salidas, símbolos y registros del dibujo. opts: `puntos` T, `sistema` "AF" |
+| `(ihs:api-config alist)` | cambia la configuración del dibujo, p. ej. `(("ESC" . 50) ("UMC" . "PUB"))` |
+| `(ihs:api-tub sis mat dia pts opts)` | tubería como IHSTUB. opts: `pend` `via` `tramo` `clave` `etq` `flu` `giro` ("C"/"R") `cal` `fijo` |
+| `(ihs:api-mueble abr pt opts)` | salida a mueble. opts: `tipo` (AF AC AFAC DES) `h` `id` `ang`; calentador `cal_tipo` `cal_cap`; toma para equipo `teq_desc` `teq_q` `teq_pmin` `teq_d` |
+| `(ihs:api-simb nombre pt opts)` | símbolo como IHSSIMB. opts: `ang` `atts`; bombas `hp` `nbombas` `arreglo` `reserva` `hsucc` `bom`; montantes `num`; coladera `area`; válvulas `vertical` |
+| `(ihs:api-reg pt opts)` | registro sanitario. opts: `tipo` (C/K) `nt` `na` `med` ("60x80") `ang` `etq` (punto) |
+| `(ihs:api-borrar handles)` | borra objetos IHS (solo IHS) por handle |
+| `(ihs:api-calcular opts)` | IHSCALCULAR de todo el dibujo. opts: `memoria` (T), `corregir_ids`, `actualizar_bombas`, `tabla_registros` (punto) |
+| `(ihs:api-lote ((f1 ...) (f2 ...)))` | varias en un solo deshacer |
+
+## Cambios fuera de 80_api.lsp
+Solo `src/45_puente.lsp`, y solo cuando `*ihs-api*` es T (dentro de IHSAPI). Con los comandos normales IHS se comporta igual que antes:
+- No pregunta Todo/Seleccionar (calcula todo el dibujo) ni si genera la memoria (opción `memoria`).
+- Salidas con texto distinto de su ID: aviso en vez de ventana (`corregir_ids` decide).
+- Bomba o calentador del proyecto: la primera opción del cálculo, sin ventana.
+- Bomba menor que la requerida: aviso (`actualizar_bombas` decide).
+- Informe del motor: va en `result.informe` en vez de la ventana.
+- No pregunta si abre la memoria ni Instalaciones NTC.
+
+Nada usa el modelador 3D.
