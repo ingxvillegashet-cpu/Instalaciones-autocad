@@ -20,7 +20,7 @@ Coordenadas en el SCU universal (WCS) y en unidades de dibujo; ángulos en grado
 | `(ihs:api-version)` | versión, escala, unidades, motor encontrado |
 | `(ihs:api-catalogo)` | sistemas, materiales, diámetros, tramos, trayectorias, muebles y símbolos válidos |
 | `(ihs:api-info opts)` | tuberías, salidas, símbolos y registros del dibujo. opts: `puntos` T, `sistema` "AF" |
-| `(ihs:api-config alist)` | cambia la configuración del dibujo, p. ej. `(("ESC" . 50) ("UMC" . "PUB"))` |
+| `(ihs:api-config alist)` | cambia la configuración del dibujo, p. ej. `(("ESC" . 50) ("UMC" . "PUB"))`. `("CALENER" . "ELE")`: calentadores eléctricos (el cálculo escoge primero el eléctrico; `"GAS"` por omisión) |
 | `(ihs:api-tub sis mat dia pts opts)` | tubería como IHSTUB. opts: `pend` `via` `tramo` `clave` `etq` `flu` `giro` ("C"/"R") `cal` `fijo` |
 | `(ihs:api-mueble abr pt opts)` | salida a mueble. opts: `tipo` (AF AC AFAC DES) `h` `id` `ang`; calentador `cal_tipo` `cal_cap`; toma para equipo `teq_desc` `teq_q` `teq_pmin` `teq_d` |
 | `(ihs:api-simb nombre pt opts)` | símbolo como IHSSIMB. opts: `ang` `atts`; bombas `hp` `nbombas` `arreglo` `reserva` `hsucc` `bom`; montantes `num`; coladera `area`; válvulas `vertical` |
