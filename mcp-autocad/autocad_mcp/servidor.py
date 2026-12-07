@@ -22,6 +22,7 @@ INSTRUCCIONES = """Controla el AutoCAD 2027 de XAVIER con su programa IHS (hidr�
 - Coordenadas en el SCU universal y en unidades de dibujo (u_por_metro dice cuántas son 1 m). Ángulos en grados.
 - Gravedad (SAN, VEN, PLU, JAB): dibujar en el sentido del flujo, con pendiente en %.
 - Para varias piezas usa ihs_lote: queda en un solo paso de deshacer.
+- Para acomodar tuberías ya dibujadas usa ihs_modificar_tuberia (conserva sus datos); no las borres y redibujes.
 - Nunca uses comandos del modelador 3D (BOX, EXTRUDE, REGION, etc.): truenan AutoCAD en esta PC.
 """
 
@@ -68,7 +69,27 @@ def _f_registro(punto: Punto, tipo=None, nt=None, na=None, medida=None, angulo=N
     return forma("ihs:api-reg", list(map(float, punto)), o)
 
 
-_LOTE = {"tuberia": _f_tuberia, "mueble": _f_mueble, "simbolo": _f_simbolo, "registro": _f_registro}
+def _f_modificar(handle: str, puntos=None, vertices=None, dx=None, dy=None, conectadas=None, etiqueta=None,
+                 flechas=None, giro=None) -> str:
+    vs = None
+    if vertices:
+        vs = []
+        for v in vertices:
+            if isinstance(v, dict):
+                i, p = v.get("i", v.get("indice")), v.get("punto")
+            else:
+                i, p = v
+            vs.append([int(i), list(map(float, p))])
+    o = opciones(puntos=[list(map(float, p)) for p in puntos] if puntos else None, vertices=vs,
+                 dx=None if dx is None else float(dx), dy=None if dy is None else float(dy),
+                 conectadas=None if conectadas is None else ("T" if conectadas else "NO"),
+                 etq=None if etiqueta is None else ("T" if etiqueta else "NO"),
+                 flu=None if flechas is None else ("T" if flechas else "NO"), giro=giro)
+    return forma("ihs:api-mover-tub", str(handle), o)
+
+
+_LOTE = {"tuberia": _f_tuberia, "mueble": _f_mueble, "simbolo": _f_simbolo, "registro": _f_registro,
+         "modificar": _f_modificar}
 
 
 # ---------------------------------------------------------------- herramientas
@@ -148,7 +169,8 @@ def ihs_registro(punto: Punto, tipo: Optional[str] = None, nt: Optional[float] =
 @app.tool()
 def ihs_lote(operaciones: list[dict[str, Any]]) -> dict:
     """Varias piezas en un solo paso de deshacer. Cada operación:
-    {"operacion": "tuberia"|"mueble"|"simbolo"|"registro", ...los mismos parámetros que la herramienta}.
+    {"operacion": "tuberia"|"mueble"|"simbolo"|"registro"|"modificar", ...los mismos parámetros que la herramienta}
+    ("modificar" = ihs_modificar_tuberia).
     En un mueble, "tipo" es el de la salida (AF, AC, AFAC, DES). Si una falla, las demás siguen."""
     formas = []
     for i, op in enumerate(operaciones):
@@ -159,12 +181,31 @@ def ihs_lote(operaciones: list[dict[str, Any]]) -> dict:
         f = _LOTE.get(str(clase or "").lower())
         if not f:
             return {"ok": False,
-                    "error": f"Operación {i + 1}: falta \"operacion\" (tuberia, mueble, simbolo o registro)."}
+                    "error": f"Operación {i + 1}: falta \"operacion\" (tuberia, mueble, simbolo, registro o modificar)."}
         try:
             formas.append(f(**op))
         except TypeError as e:
             return {"ok": False, "error": f"Operación {i + 1}: {e}"}
     return _ejecutar("(ihs:api-lote (" + " ".join(formas) + "))", 30 + 10 * len(formas))
+
+
+@app.tool()
+def ihs_modificar_tuberia(handle: str, puntos: Optional[list[Punto]] = None,
+                          vertices: Optional[list[dict[str, Any]]] = None, dx: Optional[float] = None,
+                          dy: Optional[float] = None, conectadas: Optional[bool] = None,
+                          etiqueta: Optional[bool] = None, flechas: Optional[bool] = None,
+                          giro: Optional[str] = None) -> dict:
+    """Cambia el trazo de una tubería IHS existente sin perder nada (mismo handle, sistema, material, Ø,
+    pendiente, tramo, clave, fijo). Usa UNA de estas formas:
+    puntos: trazo completo nuevo [[x,y],...]; vertices: [{"i": 0, "punto": [x,y]}, ...] mueve solo esos
+    vértices (0 = inicio, -1 = final; los vértices actuales salen en ihs_info con puntos=True);
+    dx/dy: desplaza toda la tubería.
+    conectadas (True por omisión): las tuberías del mismo sistema que llegaban a un punto movido se estiran
+    con él. etiqueta/flechas: rehacerlas (por omisión, las que ya tenía). giro "R": dobleces con radio.
+    Las etiquetas y flechas se vuelven a colocar sobre el trazo nuevo."""
+    if sum(x is not None for x in (puntos, vertices)) + (dx is not None or dy is not None) != 1:
+        return {"ok": False, "error": "Indique solo una forma: puntos, vertices o dx/dy."}
+    return _ejecutar(_f_modificar(handle, puntos, vertices, dx, dy, conectadas, etiqueta, flechas, giro))
 
 
 @app.tool()
