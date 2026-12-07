@@ -5564,6 +5564,12 @@ Consumo diario del dibujo: " (nth 1 l) " L/día."))))
                    '(lambda (x y) (< (atoi (nth 2 x)) (atoi (nth 2 y))))))
   (if (> (length l) 6) (reverse (member (nth 5 l) (reverse l))) l))
 
+;; la potencia del símbolo es la del modelo escogido (la que va en el plano y con la que se pide la bomba)
+(defun ihs:pz-hp-modelo (e o / hp)
+  (if (and e (entget e) o (assoc "HP" (ihs:getatts e))
+           (setq hp (ihs:hp-num (cond ((cadr (ihs:str2lst (nth 3 o) "\t"))) ("")))) (> hp 0))
+    (ihs:setatts e (list (cons "HP" (ihs:hp-de-num hp))))))
+
 ;; pregunta la bomba si no hay una escogida o la escogida ya no es la que el cálculo puso primero.
 ;; Devuelve el texto del rótulo que corresponde.
 (defun ihs:pz-escoger-bomba (e b / ops sel o bs hp)
@@ -5573,16 +5579,14 @@ Consumo diario del dibujo: " (nth 1 l) " L/día."))))
     ;; la escogida (o la que se escribió en IHSBOMBA, aunque sea solo el inicio del nombre) quedó primero
     ((and sel (or (= (strcase sel) (strcase (nth 4 (car ops))))
                   (= (vl-string-search (strcase sel) (strcase (nth 4 (car ops)))) 0)))
+     (ihs:pz-hp-modelo e (car ops))
      (nth 5 (car ops)))
     (T
      (setq o (if *ihs-api* (car ops) (ihs:dlg-bombas b ops)))
      (if (and e (entget e))
        (progn
          (ihs:bom-put e (ihs:bom-cambiar (ihs:bom-get e) "SEL" (nth 4 o)))
-         ;; la potencia del símbolo pasa a ser la de la bomba escogida
-         (if (and (setq hp (ihs:hp-num (cond ((cadr (ihs:str2lst (nth 3 o) "\t"))) ("")))) (> hp 0)
-                  (assoc "HP" (ihs:getatts e)))
-           (ihs:setatts e (list (cons "HP" (ihs:hp-de-num hp)))))
+         (ihs:pz-hp-modelo e o)
          (princ (strcat "\nBomba del proyecto: " (car (ihs:str2lst (nth 3 o) "\t"))
                         (if (/= o (car ops)) "  (recalcule para que la memoria use esta bomba)" "")))))
      (nth 5 o))))
@@ -5596,7 +5600,9 @@ Consumo diario del dibujo: " (nth 1 l) " L/día."))))
     (vl-catch-all-apply 'ihs:pz-rotulo-bomba (list e (ihs:pz-escoger-bomba e b)))
     (if (and e (entget e) (cdr (assoc "HP" (ihs:getatts e))))     ; potencia tal como quedó tras escoger
       (setq hp (ihs:hp-num (cdr (assoc "HP" (ihs:getatts e))))))
-    (if (and e (entget e) (> hc 0) (< hp (- hc 1e-6)))
+    ;; con un modelo del catálogo escogido, el símbolo lleva su potencia (cumple con su curva): no se compara
+    ;; contra la potencia estimada con eficiencia supuesta
+    (if (and e (entget e) (> hc 0) (< hp (- hc 1e-6)) (not (ihs:pz-opciones (nth 1 b))))
       (progn
         (setq l (list (strcat "Colocada en el plano: " (if (> hp 0) (ihs:hp-de-num hp) "sin potencia"))
                       (strcat "Requerida: " (ihs:hp-de-num hc) " comercial (" (nth 2 b) " HP teóricos)")
