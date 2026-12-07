@@ -23,13 +23,23 @@ class ErrorAutoCAD(RuntimeError):
 
 def _acad():
     try:
+        import pythoncom  # type: ignore
         import win32com.client  # type: ignore
     except ImportError as e:  # fuera de Windows
         raise ErrorAutoCAD("Falta pywin32 (pip install pywin32) o no es Windows.") from e
+    # El servidor MCP atiende cada herramienta en un hilo de trabajo distinto: COM debe iniciarse en cada
+    # hilo antes de usarse (si no, GetActiveObject falla con «CoInitialize has not been called»).
     try:
-        return win32com.client.GetActiveObject("AutoCAD.Application")
-    except Exception as e:
-        raise ErrorAutoCAD("AutoCAD no está abierto (o no responde por COM).") from e
+        pythoncom.CoInitialize()
+    except pythoncom.com_error:
+        pass
+    ultimo = None
+    for progid in ("AutoCAD.Application", "AutoCAD.Application.26"):
+        try:
+            return win32com.client.GetActiveObject(progid)
+        except Exception as e:
+            ultimo = e
+    raise ErrorAutoCAD(f"AutoCAD no está abierto o no responde por COM ({ultimo}).")
 
 
 def _reintentar(fn: Callable[[], Any], intentos: int = 40) -> Any:
