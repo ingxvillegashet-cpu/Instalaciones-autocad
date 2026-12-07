@@ -5572,8 +5572,23 @@ Consumo diario del dibujo: " (nth 1 l) " L/día."))))
 
 ;; pregunta la bomba si no hay una escogida o la escogida ya no es la que el cálculo puso primero.
 ;; Devuelve el texto del rótulo que corresponde.
+;; calentadores: con CALENER = ELE (proyecto con calentadores eléctricos) los eléctricos van primero,
+;; así el cálculo sin diálogos escoge el eléctrico más chico que cumple y la ventana los muestra arriba
+(defun ihs:pz-ops-pref (b ops / all ele)
+  (if (and (= (nth 2 b) "CAL") (= (strcase (ihs:cfg "CALENER" "GAS")) "ELE"))
+    (progn
+      (setq all (vl-sort (vl-remove-if-not '(lambda (o) (= (nth 1 o) (nth 1 b))) *ihs-pz-opcs*)
+                         '(lambda (x y) (< (atoi (nth 2 x)) (atoi (nth 2 y)))))
+            ele (vl-remove-if-not '(lambda (o) (wcmatch (strcase (nth 3 o)) "*\tEL*CTRICO*")) all))
+      (if ele
+        (progn
+          (setq all (append ele (vl-remove-if '(lambda (o) (member o ele)) all)))
+          (if (> (length all) 6) (reverse (member (nth 5 all) (reverse all))) all))
+        ops))
+    ops))
+
 (defun ihs:pz-escoger-bomba (e b / ops sel o bs hp)
-  (setq ops (ihs:pz-opciones (nth 1 b)) bs (if e (ihs:bom-get e)) sel (ihs:bom-val bs "SEL" nil))
+  (setq ops (ihs:pz-ops-pref b (ihs:pz-opciones (nth 1 b))) bs (if e (ihs:bom-get e)) sel (ihs:bom-val bs "SEL" nil))
   (cond
     ((not ops) (nth 10 b))
     ;; la escogida (o la que se escribió en IHSBOMBA, aunque sea solo el inicio del nombre) quedó primero
@@ -8326,7 +8341,7 @@ Consumo diario del dibujo: " (nth 1 l) " L/día."))))
 ;;;  Nada de este archivo usa el modelador 3D (sin sólidos, regiones ni superficies).
 ;;; ===========================================================================
 
-(setq *ihs-api-ver* "1.5")
+(setq *ihs-api-ver* "1.6")
 (setq *ihs-api* nil)
 (setq *ihs-api-opts* nil)
 (setq *ihs-api-avisos* nil)
