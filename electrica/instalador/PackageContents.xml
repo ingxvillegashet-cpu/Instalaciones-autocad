@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ApplicationPackage SchemaVersion="1.0" AppVersion="0.1.4"
+  ProductCode="{5B2E8D41-7C3A-4E19-A6F0-2D9C4B7E1A10}"
+  UpgradeCode="{9E4A1C27-3F5B-4D80-B2C6-8A1D7E3F5B20}"
+  Name="IEL Electricas" Description="Instalaciones electricas en baja tension (IEL) segun NOM-001-SEDE-2012"
+  Author="IEL" AutodeskProduct="AutoCAD" ProductType="Application" FriendlyVersion="0.1.4">
+  <CompanyDetails Name="IEL" />
+  <Components Description="IEL para AutoCAD 2021 y posteriores (Unicode)">
+    <RuntimeRequirements OS="Win64" Platform="AutoCAD*" SeriesMin="R24.0"
+      SupportPath="./Contents;./Contents/biblioteca" />
+    <ComponentEntry AppName="IEL" Version="0.1.4" ModuleName="./Contents/IEL.lsp"
+      AppDescription="IEL Electricas" LoadOnAutoCADStartup="True" PerDocument="True" />
+  </Components>
+  <Components Description="IEL para AutoCAD 2017 a 2020 (ANSI)">
+    <RuntimeRequirements OS="Win32|Win64" Platform="AutoCAD*" SeriesMin="R21.0" SeriesMax="R23.1"
+      SupportPath="./Contents;./Contents/biblioteca" />
+    <ComponentEntry AppName="IEL2017" Version="0.1.4" ModuleName="./Contents/IEL_AutoCAD2017-2020.lsp"
+      AppDescription="IEL Electricas" LoadOnAutoCADStartup="True" PerDocument="True" />
+  </Components>
+</ApplicationPackage>
