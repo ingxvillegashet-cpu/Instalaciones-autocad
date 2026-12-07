@@ -22,6 +22,8 @@ como región. Achurados y áreas con HATCH/LWPOLYLINE y cálculo propio.
 - Del medidor a la válvula general, por fuera del departamento.
 - Dentro: AF, AC y RAC en **paquete paralelo a 10 cm** entre ejes, ortogonal, **pegado al paño del muro**
   (primer tubo a ~5 cm del paño). Orden desde el muro: AF, AC, RAC (se puede cambiar para no cruzar tubos).
+- Esto es lo de **por omisión**. Cuando XAVIER indique otro recorrido (p. ej. cruzar a media habitación, por
+  plafón o por piso), se sigue su indicación.
 - Si el retorno no cabe a 10 cm sin pasar encima de las salidas, va por el otro paño del mismo muro.
 - Acomodar trazos existentes con `ihs_modificar_tuberia` / `ihs_lote` "modificar" (conserva handle y datos):
   **no borrar y redibujar**.
