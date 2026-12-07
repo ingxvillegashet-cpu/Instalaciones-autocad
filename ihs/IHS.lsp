@@ -5564,6 +5564,12 @@ Consumo diario del dibujo: " (nth 1 l) " L/día."))))
                    '(lambda (x y) (< (atoi (nth 2 x)) (atoi (nth 2 y))))))
   (if (> (length l) 6) (reverse (member (nth 5 l) (reverse l))) l))
 
+;; la potencia del símbolo es la del modelo escogido (la que va en el plano y con la que se pide la bomba)
+(defun ihs:pz-hp-modelo (e o / hp)
+  (if (and e (entget e) o (assoc "HP" (ihs:getatts e))
+           (setq hp (ihs:hp-num (cond ((cadr (ihs:str2lst (nth 3 o) "\t"))) ("")))) (> hp 0))
+    (ihs:setatts e (list (cons "HP" (ihs:hp-de-num hp))))))
+
 ;; pregunta la bomba si no hay una escogida o la escogida ya no es la que el cálculo puso primero.
 ;; Devuelve el texto del rótulo que corresponde.
 (defun ihs:pz-escoger-bomba (e b / ops sel o bs hp)
@@ -5573,16 +5579,14 @@ Consumo diario del dibujo: " (nth 1 l) " L/día."))))
     ;; la escogida (o la que se escribió en IHSBOMBA, aunque sea solo el inicio del nombre) quedó primero
     ((and sel (or (= (strcase sel) (strcase (nth 4 (car ops))))
                   (= (vl-string-search (strcase sel) (strcase (nth 4 (car ops)))) 0)))
+     (ihs:pz-hp-modelo e (car ops))
      (nth 5 (car ops)))
     (T
      (setq o (if *ihs-api* (car ops) (ihs:dlg-bombas b ops)))
      (if (and e (entget e))
        (progn
          (ihs:bom-put e (ihs:bom-cambiar (ihs:bom-get e) "SEL" (nth 4 o)))
-         ;; la potencia del símbolo pasa a ser la de la bomba escogida
-         (if (and (setq hp (ihs:hp-num (cond ((cadr (ihs:str2lst (nth 3 o) "\t"))) ("")))) (> hp 0)
-                  (assoc "HP" (ihs:getatts e)))
-           (ihs:setatts e (list (cons "HP" (ihs:hp-de-num hp)))))
+         (ihs:pz-hp-modelo e o)
          (princ (strcat "\nBomba del proyecto: " (car (ihs:str2lst (nth 3 o) "\t"))
                         (if (/= o (car ops)) "  (recalcule para que la memoria use esta bomba)" "")))))
      (nth 5 o))))
@@ -5596,7 +5600,9 @@ Consumo diario del dibujo: " (nth 1 l) " L/día."))))
     (vl-catch-all-apply 'ihs:pz-rotulo-bomba (list e (ihs:pz-escoger-bomba e b)))
     (if (and e (entget e) (cdr (assoc "HP" (ihs:getatts e))))     ; potencia tal como quedó tras escoger
       (setq hp (ihs:hp-num (cdr (assoc "HP" (ihs:getatts e))))))
-    (if (and e (entget e) (> hc 0) (< hp (- hc 1e-6)))
+    ;; con un modelo del catálogo escogido, el símbolo lleva su potencia (cumple con su curva): no se compara
+    ;; contra la potencia estimada con eficiencia supuesta
+    (if (and e (entget e) (> hc 0) (< hp (- hc 1e-6)) (not (ihs:pz-opciones (nth 1 b))))
       (progn
         (setq l (list (strcat "Colocada en el plano: " (if (> hp 0) (ihs:hp-de-num hp) "sin potencia"))
                       (strcat "Requerida: " (ihs:hp-de-num hc) " comercial (" (nth 2 b) " HP teóricos)")
@@ -8320,7 +8326,7 @@ Consumo diario del dibujo: " (nth 1 l) " L/día."))))
 ;;;  Nada de este archivo usa el modelador 3D (sin sólidos, regiones ni superficies).
 ;;; ===========================================================================
 
-(setq *ihs-api-ver* "1.4")
+(setq *ihs-api-ver* "1.5")
 (setq *ihs-api* nil)
 (setq *ihs-api-opts* nil)
 (setq *ihs-api-avisos* nil)
@@ -8332,7 +8338,7 @@ Consumo diario del dibujo: " (nth 1 l) " L/día."))))
 (setq *ihs-api-funcs*
   '(ihs:api-version ihs:api-catalogo ihs:api-info ihs:api-config ihs:api-tub ihs:api-mueble
     ihs:api-simb ihs:api-reg ihs:api-borrar ihs:api-mover-tub ihs:api-geom ihs:api-rotulo ihs:api-rotulos
-    ihs:api-borrar-rotulo ihs:api-quitar ihs:api-calcular ihs:api-lote))
+    ihs:api-borrar-rotulo ihs:api-equipos ihs:api-equipo ihs:api-quitar ihs:api-calcular ihs:api-lote))
 
 ;;; ---------------------------------------------------------------------------
 ;;;  Utilerías
@@ -9088,6 +9094,85 @@ Consumo diario del dibujo: " (nth 1 l) " L/día."))))
         (entdel t1) (setq n (1+ n)))
       (ihs:api-aviso (strcat (ihs:api-txt h) " no es un rótulo IHS."))))
   (ihs:api-obj (list (cons "borrados" n))))
+
+;;; ---------------------------------------------------------------------------
+;;;  RÓTULOS DE EQUIPO: MText que el cálculo pone junto a bombas y calentadores (ligado con ROT en IHS_BOM)
+;;;  (ihs:api-equipos opts)        lista símbolos con rótulo y rótulos de equipo (huérfano = ningún símbolo lo usa)
+;;;  (ihs:api-equipo handle opts)  opts: adoptar (handle de un MText huérfano: pasa a ser el rótulo del símbolo
+;;;                                y el que tenía se borra), punto ((x y) mueve el rótulo), borrar (handles de
+;;;                                rótulos huérfanos que se borran)
+;;; ---------------------------------------------------------------------------
+;; símbolos con IHS_BOM: ((ename . ename-del-rotulo-o-nil) ...)
+(defun ihs:api-eq-simbolos (/ ss i e r)
+  (if (setq ss (ssget "_X" '((0 . "INSERT") (-3 ("IHS_BOM")))))
+    (repeat (setq i (sslength ss))
+      (setq e (ssname ss (setq i (1- i))))
+      (setq r (cons (cons e (ihs:de-handle (ihs:bom-val (ihs:bom-get e) "ROT" nil))) r))))
+  r)
+;; ¿MText de equipo? (capa de IHS, sin IHS_ROT, texto de bomba o calentador)
+(defun ihs:api-eq-mtext-p (m / d)
+  (and m (setq d (entget m '("IHS_ROT")))
+       (= (cdr (assoc 0 d)) "MTEXT")
+       (not (assoc -3 d))
+       (wcmatch (strcase (cdr (assoc 8 d))) "IH-*,IS-*,IP-*,IG-*")
+       (wcmatch (strcase (cdr (assoc 1 d))) "BOMBA*,2 BOMBAS*,CALENTADOR*,ESTACION*")))
+(defun ihs:api-eq-ligados (sim / r)
+  (foreach x sim (if (cdr x) (setq r (cons (cdr x) r))))
+  r)
+(defun ihs:api-equipos (opts / sim lig ss i m r1 r2)
+  (setq sim (ihs:api-eq-simbolos) lig (ihs:api-eq-ligados sim))
+  (foreach x sim
+    (setq r1 (cons (ihs:api-obj (list (cons "handle" (ihs:handle (car x)))
+                                      (cons "nombre" (cdr (assoc 2 (entget (car x)))))
+                                      (cons "pt" (ihs:api-ptj (cdr (assoc 10 (entget (car x))))))
+                                      (cons "rotulo" (if (cdr x) (ihs:handle (cdr x)) 'FALSE))))
+                   r1)))
+  (if (setq ss (ssget "_X" '((0 . "MTEXT"))))
+    (repeat (setq i (sslength ss))
+      (setq m (ssname ss (setq i (1- i))))
+      (if (ihs:api-eq-mtext-p m)
+        (setq r2 (cons (ihs:api-obj (list (cons "handle" (ihs:handle m))
+                                          (cons "pt" (ihs:api-ptj (cdr (assoc 10 (entget m)))))
+                                          (cons "texto" (cdr (assoc 1 (entget m))))
+                                          (cons "huerfano" (if (member m lig) 'FALSE T))))
+                       r2)))))
+  (ihs:api-obj (list (cons "simbolos" (if r1 r1 'VACIO)) (cons "rotulos" (if r2 r2 'VACIO)))))
+(defun ihs:api-equipo (h opts / e b m nv lig p d n)
+  (if (not (and (= (type h) 'STR) (setq e (ihs:de-handle h)) (ihs:bom-get e)))
+    (ihs:api-falla (strcat (ihs:api-txt h) " no es un símbolo de equipo IHS (bomba o calentador).")))
+  (setq lig (ihs:api-eq-ligados (ihs:api-eq-simbolos)) n 0)
+  ;; adoptar un rótulo huérfano
+  (if (setq nv (ihs:api-get opts "adoptar" nil))
+    (progn
+      (setq nv (ihs:de-handle nv))
+      (if (not (ihs:api-eq-mtext-p nv)) (ihs:api-falla "«adoptar» no es un rótulo de equipo (MText de bomba o calentador)."))
+      (if (and (member nv lig) (not (eq nv (ihs:de-handle (ihs:bom-val (ihs:bom-get e) "ROT" nil)))))
+        (ihs:api-falla "«adoptar»: ese rótulo ya es de otro símbolo."))
+      (setq b (ihs:bom-get e) m (ihs:de-handle (ihs:bom-val b "ROT" nil)))
+      (if (and m (not (eq m nv)) (entget m)) (progn (ihs:capa-desbloquear (cdr (assoc 8 (entget m)))) (entdel m)))
+      (ihs:bom-put e (ihs:bom-cambiar b "ROT" (ihs:handle nv)))
+      (setq lig (ihs:api-eq-ligados (ihs:api-eq-simbolos)))))
+  ;; mover el rótulo
+  (setq m (ihs:de-handle (ihs:bom-val (ihs:bom-get e) "ROT" nil)))
+  (if (setq p (ihs:api-get opts "punto" nil))
+    (if (and m (entget m))
+      (progn
+        (setq p (ihs:api-pt p) d (entget m))
+        (ihs:capa-desbloquear (cdr (assoc 8 d)))
+        (entmod (subst (cons 10 (list (car p) (cadr p) (caddr (cdr (assoc 10 d))))) (assoc 10 d) d)))
+      (ihs:api-aviso "El símbolo todavía no tiene rótulo: corra el cálculo primero.")))
+  ;; borrar huérfanos
+  (foreach x (ihs:api-get opts "borrar" nil)
+    (setq nv (ihs:de-handle x))
+    (cond ((not (ihs:api-eq-mtext-p nv)) (ihs:api-aviso (strcat (ihs:api-txt x) " no es un rótulo de equipo: no se borró.")))
+          ((member nv lig) (ihs:api-aviso (strcat (ihs:api-txt x) " es el rótulo de un símbolo: no se borró.")))
+          (T (ihs:capa-desbloquear (cdr (assoc 8 (entget nv)))) (entdel nv) (setq n (1+ n)))))
+  (setq m (ihs:de-handle (ihs:bom-val (ihs:bom-get e) "ROT" nil)))
+  (ihs:api-obj (list (cons "simbolo" h)
+                     (cons "rotulo" (if m (ihs:handle m) 'FALSE))
+                     (cons "pt" (if m (ihs:api-ptj (cdr (assoc 10 (entget m)))) 'FALSE))
+                     (cons "borrados" n))))
+
 
 ;; quita etiquetas y/o flechas de tuberías (como IHSQUITAR). opts: etq (T), flu (nil)
 (defun ihs:api-quitar (handles opts / e n m)
