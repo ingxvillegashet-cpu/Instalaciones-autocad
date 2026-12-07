@@ -1,0 +1,207 @@
+"""Servidor MCP «autocad»: herramientas para dibujar y calcular instalaciones con IHS en AutoCAD 2027.
+
+Arranque (lo hace la app de Claude):  python -m autocad_mcp.servidor
+Coordenadas en el SCU universal y en unidades de dibujo (vea autocad_estado: u_por_metro). Ángulos en grados.
+Regla del proyecto: nada del modelador 3D (sin sólidos, regiones ni superficies).
+"""
+from __future__ import annotations
+
+from typing import Any, Optional
+
+try:  # SDK de MCP 2.x
+    from mcp.server.mcpserver import MCPServer as _Servidor
+except ImportError:  # SDK 1.x
+    from mcp.server.fastmcp import FastMCP as _Servidor
+
+from . import __version__
+from .lisp import forma, opciones
+from .puente import ErrorAutoCAD, enviar_comando, llamar
+
+INSTRUCCIONES = """Controla el AutoCAD 2027 de XAVIER con su programa IHS (hidráulica, sanitaria, pluvial y gas).
+- Empieza con autocad_estado (escala, unidades) y ihs_catalogo (sistemas, materiales, diámetros, muebles y símbolos válidos).
+- Coordenadas en el SCU universal y en unidades de dibujo (u_por_metro dice cuántas son 1 m). Ángulos en grados.
+- Gravedad (SAN, VEN, PLU, JAB): dibujar en el sentido del flujo, con pendiente en %.
+- Para varias piezas usa ihs_lote: queda en un solo paso de deshacer.
+- Nunca uses comandos del modelador 3D (BOX, EXTRUDE, REGION, etc.): truenan AutoCAD en esta PC.
+"""
+
+app = _Servidor("autocad", instructions=INSTRUCCIONES)
+
+Punto = list[float]
+
+
+def _ejecutar(forma_lisp: str, espera_s: float = 90.0) -> dict:
+    try:
+        r = llamar(forma_lisp, espera_s)
+    except ErrorAutoCAD as e:
+        return {"ok": False, "error": str(e)}
+    return {k: r.get(k) for k in ("ok", "result", "error", "avisos")}
+
+
+# ---------------------------------------------------------------- formas (también las usa ihs_lote)
+def _f_tuberia(sistema: str, material: str, diametro: str, puntos: list[Punto], pendiente=None,
+               trayectoria=None, tramo=None, clave=None, etiqueta=None, flechas=None, giro=None,
+               fijo=None) -> str:
+    o = opciones(pend=pendiente, via=trayectoria, tramo=tramo, clave=clave, etq=etiqueta, flu=flechas,
+                 giro=giro, fijo=fijo)
+    return forma("ihs:api-tub", sistema, material, str(diametro), [list(map(float, p)) for p in puntos], o)
+
+
+def _f_mueble(mueble: str, punto: Punto, tipo=None, altura=None, id=None, angulo=None, calentador_tipo=None,
+              calentador_capacidad=None, equipo=None, equipo_gasto=None, equipo_pmin=None,
+              equipo_diametro=None) -> str:
+    o = opciones(tipo=tipo, h=altura, id=id, ang=angulo, cal_tipo=calentador_tipo, cal_cap=calentador_capacidad,
+                 teq_desc=equipo, teq_q=equipo_gasto, teq_pmin=equipo_pmin, teq_d=equipo_diametro)
+    return forma("ihs:api-mueble", mueble, list(map(float, punto)), o)
+
+
+def _f_simbolo(nombre: str, punto: Punto, angulo=None, atributos=None, hp=None, nbombas=None, arreglo=None,
+               reserva=None, hsucc=None, montante=None, area=None, vertical=None) -> str:
+    o = opciones(ang=angulo, atts=atributos or None, hp=hp, nbombas=nbombas, arreglo=arreglo, reserva=reserva,
+                 hsucc=hsucc, num=montante, area=area, vertical=vertical)
+    return forma("ihs:api-simb", nombre, list(map(float, punto)), o)
+
+
+def _f_registro(punto: Punto, tipo=None, nt=None, na=None, medida=None, angulo=None, etiqueta_en=None) -> str:
+    o = opciones(tipo=tipo, nt=nt, na=na, med=medida, ang=angulo,
+                 etq=list(map(float, etiqueta_en)) if etiqueta_en else None)
+    return forma("ihs:api-reg", list(map(float, punto)), o)
+
+
+_LOTE = {"tuberia": _f_tuberia, "mueble": _f_mueble, "simbolo": _f_simbolo, "registro": _f_registro}
+
+
+# ---------------------------------------------------------------- herramientas
+@app.tool()
+def autocad_estado() -> dict:
+    """Dibujo abierto, escala y unidades de IHS, motor de cálculo y versión de la API. Llamar primero."""
+    r = _ejecutar(forma("ihs:api-version"), 30)
+    r["servidor_mcp"] = __version__
+    return r
+
+
+@app.tool()
+def ihs_catalogo() -> dict:
+    """Valores válidos: sistemas (AF AC RAC AT SAN JAB VEN PLU GLP GN PCI) con sus materiales, diámetros y tipos
+    de tramo; trayectorias; muebles (abreviaturas LAV, WC, REG...) con su altura de salida; símbolos y atributos."""
+    return _ejecutar(forma("ihs:api-catalogo"), 30)
+
+
+@app.tool()
+def ihs_info(sistema: str = "", puntos: bool = False) -> dict:
+    """Lo que ya hay de IHS en el espacio modelo: tuberías (handle, sistema, Ø, largo, extremos), salidas a mueble,
+    símbolos y registros. sistema filtra tuberías ("AF"...); puntos=True agrega los vértices."""
+    return _ejecutar(forma("ihs:api-info", opciones(sistema=sistema or None, puntos=puntos or None)), 60)
+
+
+@app.tool()
+def ihs_tuberia(sistema: str, material: str, diametro: str, puntos: list[Punto], pendiente: Optional[float] = None,
+                trayectoria: Optional[str] = None, tramo: Optional[str] = None, clave: Optional[str] = None,
+                etiqueta: Optional[bool] = None, flechas: Optional[bool] = None, giro: Optional[str] = None,
+                fijo: Optional[bool] = None) -> dict:
+    """Dibuja una tubería IHS (como IHSTUB) por los puntos dados [[x,y],...].
+    sistema: AF, AC, SAN... ; material: nombre o abreviatura del catálogo; diametro: mm nominal ("19").
+    pendiente: % (solo gravedad, 2 por omisión). trayectoria: LO PS MR PL EN (solo presión).
+    tramo: SUM GEN DIS RAM (presión) o RAM BAJ COL MUN VEN (gravedad); clave: depto (D-101) si tramo DIS/RAM.
+    giro: "C" codo o "R" doblez con radio (PEX). fijo: el cálculo no cambia el Ø."""
+    return _ejecutar(_f_tuberia(sistema, material, diametro, puntos, pendiente, trayectoria, tramo, clave,
+                                etiqueta, flechas, giro, fijo))
+
+
+@app.tool()
+def ihs_mueble(mueble: str, punto: Punto, tipo: Optional[str] = None, altura: Optional[str] = None,
+               id: Optional[str] = None, angulo: Optional[float] = None, calentador_tipo: Optional[str] = None,
+               calentador_capacidad: Optional[float] = None, equipo: Optional[str] = None,
+               equipo_gasto: Optional[float] = None, equipo_pmin: Optional[float] = None,
+               equipo_diametro: Optional[str] = None) -> dict:
+    """Coloca una salida a mueble. mueble: LAV WC WCF REG TINA FR LDO LVA LVV MGF MG BEB VER LLN COL CAL TEQ.
+    tipo: AF, AC, AFAC (fría y caliente en un símbolo) o DES (desagüe). altura: m sobre N.P.T. ("0.60").
+    id: para la segunda salida del mismo mueble (p. ej. la de AC de LAV-01); vacío = siguiente libre.
+    Calentador (CAL): calentador_tipo DEP o PASO, calentador_capacidad en L o l/min.
+    Toma para equipo (TEQ): equipo (ALBERCA...), equipo_gasto l/min, equipo_pmin m.c.a., equipo_diametro (1")."""
+    return _ejecutar(_f_mueble(mueble, punto, tipo, altura, id, angulo, calentador_tipo, calentador_capacidad,
+                               equipo, equipo_gasto, equipo_pmin, equipo_diametro))
+
+
+@app.tool()
+def ihs_simbolo(nombre: str, punto: Punto, angulo: Optional[float] = None,
+                atributos: Optional[dict[str, str]] = None, hp: Optional[str] = None,
+                nbombas: Optional[int] = None, arreglo: Optional[int] = None, reserva: Optional[int] = None,
+                hsucc: Optional[float] = None, montante: Optional[str] = None, area: Optional[float] = None,
+                vertical: Optional[bool] = None) -> dict:
+    """Inserta un símbolo IHS (como IHSSIMB): válvulas, toma domiciliaria (IHS_TOMA, atributo PRES), medidor,
+    bombas (hp, nbombas, arreglo 1 paralelo/2 serie, reserva, hsucc m), montantes (montante: SAF-1, BAN-1...),
+    coladera pluvial IHS_COLPL (area m2), válvulas en vertical (vertical). Nombres en ihs_catalogo."""
+    return _ejecutar(_f_simbolo(nombre, punto, angulo, atributos, hp, nbombas, arreglo, reserva, hsucc,
+                                montante, area, vertical))
+
+
+@app.tool()
+def ihs_registro(punto: Punto, tipo: Optional[str] = None, nt: Optional[float] = None, na: Optional[float] = None,
+                 medida: Optional[str] = None, angulo: Optional[float] = None,
+                 etiqueta_en: Optional[Punto] = None) -> dict:
+    """Registro sanitario (como IHSREG). tipo: C ciego o K con coladera. nt/na: nivel de tapa y de arrastre (m).
+    medida: interior "60x80" (cm); sin dato se escoge por profundidad. etiqueta_en: punto del texto (con línea)."""
+    return _ejecutar(_f_registro(punto, tipo, nt, na, medida, angulo, etiqueta_en))
+
+
+@app.tool()
+def ihs_lote(operaciones: list[dict[str, Any]]) -> dict:
+    """Varias piezas en un solo paso de deshacer. Cada operación: {"tipo": "tuberia"|"mueble"|"simbolo"|"registro",
+    ...los mismos parámetros que la herramienta correspondiente}. Si una falla, las demás siguen."""
+    formas = []
+    for i, op in enumerate(operaciones):
+        op = dict(op)
+        f = _LOTE.get(str(op.pop("tipo", "")).lower())
+        if not f:
+            return {"ok": False, "error": f"Operación {i + 1}: tipo debe ser tuberia, mueble, simbolo o registro."}
+        try:
+            formas.append(f(**op))
+        except TypeError as e:
+            return {"ok": False, "error": f"Operación {i + 1}: {e}"}
+    return _ejecutar("(ihs:api-lote (" + " ".join(formas) + "))", 30 + 10 * len(formas))
+
+
+@app.tool()
+def ihs_borrar(handles: list[str]) -> dict:
+    """Borra objetos de IHS por handle (solo tuberías, salidas, símbolos y registros de IHS)."""
+    return _ejecutar(forma("ihs:api-borrar", handles))
+
+
+@app.tool()
+def ihs_configurar(valores: dict[str, Any]) -> dict:
+    """Cambia la configuración IHS del dibujo, p. ej. {"ESC": 50} (escala), {"UNI": "m"}, {"UMC": "PUB"} (unidades
+    mueble públicas). Devuelve los valores anteriores."""
+    return _ejecutar(forma("ihs:api-config", valores))
+
+
+@app.tool()
+def ihs_calcular(memoria: bool = True, corregir_ids: bool = False, actualizar_bombas: bool = False,
+                 tabla_registros: Optional[Punto] = None) -> dict:
+    """Calcula todo el dibujo con el motor Instalaciones NTC (como IHSCALCULAR, sin preguntas): aplica diámetros,
+    marca lo que no cumple, escoge bomba/calentador y genera la memoria Word y el .hidro junto al DWG.
+    corregir_ids: pone en el ID de la salida lo que dice el plano. actualizar_bombas: sube la potencia del símbolo
+    a la requerida. tabla_registros: punto donde insertar la tabla de registros sanitarios."""
+    o = opciones(memoria=memoria, corregir_ids=corregir_ids or None, actualizar_bombas=actualizar_bombas or None,
+                 tabla_registros=list(map(float, tabla_registros)) if tabla_registros else None)
+    if not memoria:
+        o["memoria"] = "NO"
+    return _ejecutar(forma("ihs:api-calcular", o), 900)
+
+
+@app.tool()
+def autocad_zoom_extension() -> dict:
+    """Zoom a la extensión del dibujo (para que XAVIER vea lo dibujado)."""
+    try:
+        enviar_comando("_.ZOOM _E ")
+        return {"ok": True}
+    except ErrorAutoCAD as e:
+        return {"ok": False, "error": str(e)}
+
+
+def main() -> None:
+    app.run()
+
+
+if __name__ == "__main__":
+    main()

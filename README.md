@@ -7,7 +7,7 @@ trabajen sobre el mismo código.
 |---|---|
 | `ihs/` | IHS v2.2.0: hidrosanitaria, pluvial y gas (AutoLISP) + motor Instalaciones NTC (Python). Incluye la API sin diálogos `src/80_api.lsp` (ver `ihs/api/LEEME_API.md`). |
 | `electrica/` | IEL v0.1.4: instalaciones eléctricas en baja tensión (AutoLISP/DCL), etapa 1: salidas, luminarias, apagadores, tableros, reconocimiento de planos, resumen y simbología. Ver `electrica/LEEME.md`. |
-| `mcp-autocad/` | Servidor MCP para que Claude controle AutoCAD 2027 (en desarrollo). |
+| `mcp-autocad/` | Servidor MCP v0.1.0 para que Claude controle AutoCAD 2027: instalaciones con IHS (ver `mcp-autocad/README.md`). |
 | `estructural/` | Plantilla estructural GV2B (DXF para guardar como .dwt) y el script que la genera. |
 
 ## Reglas para todos los proyectos
@@ -22,3 +22,5 @@ trabajen sobre el mismo código.
   Después de cambiar `src/`, compilar y subir también el `IEL.lsp` nuevo.
 - Cada cambio va en una rama con pull request; XAVIER lo aprueba y lo une a `main`.
 - Idioma: español.
+- **MCP:** `mcp-autocad/` (Python). Solo llama a las APIs sin diálogos de cada programa (`ihs:api-*`); no manda
+  comandos sueltos de AutoCAD salvo zoom. Pruebas: `python -m pytest pruebas` desde `mcp-autocad/`.
