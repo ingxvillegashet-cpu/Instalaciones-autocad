@@ -52,7 +52,8 @@ def test_ida_y_vuelta(tmp_path, monkeypatch):
 def test_herramientas_publicadas():
     nombres = {t.name for t in asyncio.run(servidor.app.list_tools())}
     assert {"autocad_estado", "ihs_catalogo", "ihs_info", "ihs_tuberia", "ihs_mueble", "ihs_simbolo",
-            "ihs_registro", "ihs_lote", "ihs_borrar", "ihs_modificar_tuberia", "autocad_leer_arquitectura", "ihs_configurar", "ihs_calcular",
+            "ihs_registro", "ihs_lote", "ihs_borrar", "ihs_modificar_tuberia", "autocad_leer_arquitectura", "ihs_rotulo", "ihs_rotulos",
+            "ihs_borrar_rotulo", "ihs_quitar_etiquetas", "ihs_configurar", "ihs_calcular",
             "autocad_zoom_extension"} <= nombres
 
 
@@ -82,3 +83,10 @@ def test_leer_arquitectura(monkeypatch):
     servidor.autocad_leer_arquitectura([30, 7], [37, 23], capas="*MURO*", solo_capas=True)
     assert capturado["f"] == ('(ihs:api-geom (("p1" 30.0 7.0) ("p2" 37.0 23.0) ("capas" . "*MURO*") '
                               '("solo_capas" . "T")))')
+
+
+def test_rotulo():
+    f = servidor._f_rotulo([32.2, 17], [32.6, 17], [33.5, 17.4])
+    assert f == '(ihs:api-rotulo (32.2 17.0) (32.6 17.0) (33.5 17.4) ())'
+    f = servidor._f_rotulo([0, 0], [1, 0], [2, 1], quitar_etiquetas=False)
+    assert f.endswith('(("quitar_etq" . "NO")))')

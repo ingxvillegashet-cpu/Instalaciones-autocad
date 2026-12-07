@@ -24,6 +24,7 @@ INSTRUCCIONES = """Controla el AutoCAD 2027 de XAVIER con su programa IHS (hidr�
 - Para varias piezas usa ihs_lote: queda en un solo paso de deshacer.
 - Para acomodar tuberías ya dibujadas usa ihs_modificar_tuberia (conserva sus datos); no las borres y redibujes.
 - Para ver muros y paños usa autocad_leer_arquitectura (solo lectura) en una ventana chica.
+- Nomenclatura de tuberías en grupo: ihs_rotulo (elipse + texto), en lugar de etiquetas sueltas encimadas.
 - Nunca uses comandos del modelador 3D (BOX, EXTRUDE, REGION, etc.): truenan AutoCAD en esta PC.
 """
 
@@ -89,8 +90,13 @@ def _f_modificar(handle: str, puntos=None, vertices=None, dx=None, dy=None, cone
     return forma("ihs:api-mover-tub", str(handle), o)
 
 
+def _f_rotulo(p1: Punto, p2: Punto, texto_en: Punto, quitar_etiquetas=None) -> str:
+    o = opciones(quitar_etq=None if quitar_etiquetas is None else ("T" if quitar_etiquetas else "NO"))
+    return forma("ihs:api-rotulo", list(map(float, p1)), list(map(float, p2)), list(map(float, texto_en)), o)
+
+
 _LOTE = {"tuberia": _f_tuberia, "mueble": _f_mueble, "simbolo": _f_simbolo, "registro": _f_registro,
-         "modificar": _f_modificar}
+         "modificar": _f_modificar, "rotulo": _f_rotulo}
 
 
 # ---------------------------------------------------------------- herramientas
@@ -170,8 +176,8 @@ def ihs_registro(punto: Punto, tipo: Optional[str] = None, nt: Optional[float] =
 @app.tool()
 def ihs_lote(operaciones: list[dict[str, Any]]) -> dict:
     """Varias piezas en un solo paso de deshacer. Cada operación:
-    {"operacion": "tuberia"|"mueble"|"simbolo"|"registro"|"modificar", ...los mismos parámetros que la herramienta}
-    ("modificar" = ihs_modificar_tuberia).
+    {"operacion": "tuberia"|"mueble"|"simbolo"|"registro"|"modificar"|"rotulo", ...los mismos parámetros
+    que la herramienta} ("modificar" = ihs_modificar_tuberia, "rotulo" = ihs_rotulo).
     En un mueble, "tipo" es el de la salida (AF, AC, AFAC, DES). Si una falla, las demás siguen."""
     formas = []
     for i, op in enumerate(operaciones):
@@ -182,7 +188,7 @@ def ihs_lote(operaciones: list[dict[str, Any]]) -> dict:
         f = _LOTE.get(str(clase or "").lower())
         if not f:
             return {"ok": False,
-                    "error": f"Operación {i + 1}: falta \"operacion\" (tuberia, mueble, simbolo, registro o modificar)."}
+                    "error": f"Operación {i + 1}: falta \"operacion\" (tuberia, mueble, simbolo, registro, modificar o rotulo)."}
         try:
             formas.append(f(**op))
         except TypeError as e:
@@ -220,6 +226,34 @@ def autocad_leer_arquitectura(p1: Punto, p2: Punto, capas: Optional[str] = None,
     o = opciones(p1=list(map(float, p1)), p2=list(map(float, p2)), capas=capas or None,
                  solo_capas="T" if solo_capas else None, max=maximo)
     return _ejecutar(forma("ihs:api-geom", o), 120)
+
+
+@app.tool()
+def ihs_rotulo(p1: Punto, p2: Punto, texto_en: Punto, quitar_etiquetas: Optional[bool] = None) -> dict:
+    """Rótulo de grupo (como IHSROTULO): elipse de p1 a p2 ATRAVESADA a las tuberías (cruza todas las del
+    grupo), flecha y texto en texto_en con un renglón por tubería ("TAF-Ø 3/4" - 0.46 LPS"). El gasto sale si ya
+    se corrió ihs_calcular y se actualiza al recalcular. quitar_etiquetas (True por omisión) borra las etiquetas
+    sueltas de esas tuberías para que no se encimen. Antes revisa ihs_rotulos para no duplicar."""
+    return _ejecutar(_f_rotulo(p1, p2, texto_en, quitar_etiquetas))
+
+
+@app.tool()
+def ihs_rotulos() -> dict:
+    """Rótulos de grupo que ya existen: handle del texto, extremos de la elipse (p1, p2), punto del texto y texto."""
+    return _ejecutar(forma("ihs:api-rotulos", None), 60)
+
+
+@app.tool()
+def ihs_borrar_rotulo(handles: list[str]) -> dict:
+    """Borra rótulos de grupo completos (texto, elipse y flecha) por el handle de su texto (ver ihs_rotulos)."""
+    return _ejecutar(forma("ihs:api-borrar-rotulo", handles))
+
+
+@app.tool()
+def ihs_quitar_etiquetas(handles: list[str], etiquetas: bool = True, flechas: bool = False) -> dict:
+    """Quita las etiquetas sueltas y/o las flechas de flujo de esas tuberías (como IHSQUITAR)."""
+    return _ejecutar(forma("ihs:api-quitar", handles,
+                           opciones(etq="T" if etiquetas else "NO", flu="T" if flechas else None)))
 
 
 @app.tool()
