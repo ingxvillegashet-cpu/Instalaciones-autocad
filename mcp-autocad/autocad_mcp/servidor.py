@@ -271,13 +271,21 @@ def ihs_configurar(valores: dict[str, Any]) -> dict:
 
 @app.tool()
 def ihs_calcular(memoria: bool = True, corregir_ids: bool = False, actualizar_bombas: bool = False,
-                 tabla_registros: Optional[Punto] = None) -> dict:
-    """Calcula todo el dibujo con el motor Instalaciones NTC (como IHSCALCULAR, sin preguntas): aplica diámetros,
+                 tabla_registros: Optional[Punto] = None, seleccion: Optional[list[str]] = None,
+                 zona: Optional[str] = None, uso: Optional[str] = None, cantidad: Optional[float] = None,
+                 dotacion: Optional[float] = None, cisterna: Optional[str] = None) -> dict:
+    """Calcula con el motor Instalaciones NTC (como IHSCALCULAR, sin preguntas): aplica diámetros,
     marca lo que no cumple, escoge bomba/calentador y genera la memoria Word y el .hidro junto al DWG.
     corregir_ids: pone en el ID de la salida lo que dice el plano. actualizar_bombas: sube la potencia del símbolo
-    a la requerida. tabla_registros: punto donde insertar la tabla de registros sanitarios."""
+    a la requerida. tabla_registros: punto donde insertar la tabla de registros sanitarios.
+    POR ZONA (como "Seleccionar"): el motor solo toma UNA fuente por sistema; si hay dos bombas o tomas, calcula
+    cada red por separado con seleccion = handles de todo lo de esa red (tuberías, salidas, fuente, medidores,
+    montantes, calentadores) y zona = nombre para la memoria. uso (Vivienda/Comercio/Oficinas/Otro), cantidad,
+    dotacion y cisterna: datos de la zona (si no se dan, se usan los guardados)."""
     o = opciones(memoria=memoria, corregir_ids=corregir_ids or None, actualizar_bombas=actualizar_bombas or None,
-                 tabla_registros=list(map(float, tabla_registros)) if tabla_registros else None)
+                 tabla_registros=list(map(float, tabla_registros)) if tabla_registros else None,
+                 seleccion=list(seleccion) if seleccion else None, zona=zona, uso=uso, cantidad=cantidad,
+                 dotacion=dotacion, cisterna=cisterna)
     if not memoria:
         o["memoria"] = "NO"
     return _ejecutar(forma("ihs:api-calcular", o), 900)

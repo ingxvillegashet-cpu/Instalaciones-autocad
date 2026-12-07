@@ -90,3 +90,10 @@ def test_rotulo():
     assert f == '(ihs:api-rotulo (32.2 17.0) (32.6 17.0) (33.5 17.4) ())'
     f = servidor._f_rotulo([0, 0], [1, 0], [2, 1], quitar_etiquetas=False)
     assert f.endswith('(("quitar_etq" . "NO")))')
+
+
+def test_calcular_por_zona(monkeypatch):
+    capturado = {}
+    monkeypatch.setattr(servidor, "_ejecutar", lambda f, s=90: capturado.setdefault("f", f) and {"ok": True})
+    servidor.ihs_calcular(seleccion=["90C", "917"], zona="Departamentos")
+    assert '("seleccion" "90C" "917")' in capturado["f"] and '("zona" . "Departamentos")' in capturado["f"]
