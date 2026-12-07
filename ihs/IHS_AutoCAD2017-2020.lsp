@@ -8388,13 +8388,14 @@ Consumo diario del dibujo: " (nth 1 l) " L/día."))))
 ;;; ---------------------------------------------------------------------------
 ;;;  JSON
 ;;;  (OBJ ("k" . v) ...) -> objeto ; lista -> arreglo ; cadena, entero, real ; T -> true ; nil -> null
-;;;  el símbolo FALSE -> false
+;;;  el símbolo FALSE -> false ; el símbolo VACIO -> [] (lista vacía)
 ;;; ---------------------------------------------------------------------------
 (defun ihs:api-json (x / l)
   (cond
     ((not x) "null")
     ((= x T) "true")
     ((= x 'FALSE) "false")
+    ((= x 'VACIO) "[]")
     ((= (type x) 'STR) (ihs:jesc x))
     ((= (type x) 'INT) (itoa x))
     ((= (type x) 'REAL) (ihs:jnum x))
@@ -8445,7 +8446,7 @@ Consumo diario del dibujo: " (nth 1 l) " L/día."))))
             (cons "ok" (if (car r) T 'FALSE))
             (cons "result" (if (car r) (cadr r)))
             (cons "error" (if (not (car r)) (cadr r)))
-            (cons "avisos" (reverse *ihs-api-avisos*))))))
+            (cons "avisos" (if *ihs-api-avisos* (reverse *ihs-api-avisos*) 'VACIO))))))
 
 ;; carpeta de intercambio %TEMP%\ihs_api\
 (defun ihs:api-dir (/ d)
@@ -8837,6 +8838,18 @@ Consumo diario del dibujo: " (nth 1 l) " L/día."))))
   (setq p (ihs:api-opc "tabla_registros" nil))
   (if (and (listp p) (numberp (car p))) (ihs:api-pt p)))
 
+;; renglón del informe «[af] mueble A80B  P = …»: el motor nombra la salida por su handle; se cambia por su ID
+(defun ihs:api-nod-id (s / i j h e id)
+  (if (and (wcmatch s "`[*`] mueble *") (setq i (vl-string-search "] mueble " s)))
+    (progn
+      (setq i (+ i 10) j (vl-string-search " " s (1- i)))
+      (setq h (if j (substr s i (- j i -1)) ""))
+      (if (and (/= h "") (setq e (handent h)) (entget e) (= (ihs:blk-ihs e) "IHS_SAM")
+               (setq id (cdr (assoc "ID" (ihs:getatts e)))) (/= id ""))
+        (strcat (substr s 1 (1- i)) id (if j (substr s (1+ j)) ""))
+        s))
+    s))
+
 (defun ihs:api-calcular (opts / motor r)
   (setq motor (ihs:motor))
   (if (= motor "")
@@ -8856,7 +8869,7 @@ Consumo diario del dibujo: " (nth 1 l) " L/día."))))
     (append (list (cons "tuberias_exportadas" (car *ihs-api-export*))
                   (cons "simbolos_exportados" (cadr *ihs-api-export*))
                   (cons "fuera_de_marcos" (caddr *ihs-api-export*))
-                  (cons "informe" *ihs-api-informe*))
+                  (cons "informe" (mapcar 'ihs:api-nod-id *ihs-api-informe*)))
             r)))
 
 (princ)
