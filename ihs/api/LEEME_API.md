@@ -27,6 +27,7 @@ Coordenadas en el SCU universal (WCS) y en unidades de dibujo; ángulos en grado
 | `(ihs:api-reg pt opts)` | registro sanitario. opts: `tipo` (C/K) `nt` `na` `med` ("60x80") `ang` `etq` (punto) |
 | `(ihs:api-borrar handles)` | borra objetos IHS (solo IHS) por handle |
 | `(ihs:api-mover-tub handle opts)` | cambia el trazo de una tubería y conserva handle y datos. opts: `puntos` ((x y) ...) o `vertices` ((i (x y)) ...; -1 = final) o `dx` `dy`; `conectadas` (T: arrastra los extremos de las tuberías del mismo sistema), `etq` `flu` (por omisión las que tenía), `giro` "R". Rehace etiquetas, flechas, tees y puntos de revisión |
+| `(ihs:api-geom opts)` | solo lectura: segmentos [x1 y1 x2 y2 capa] de la arquitectura en la ventana `p1` `p2`, también dentro de bloques y xrefs. opts: `capas` (comodín), `solo_capas` T, `max` |
 | `(ihs:api-calcular opts)` | IHSCALCULAR de todo el dibujo. opts: `memoria` (T), `corregir_ids`, `actualizar_bombas`, `tabla_registros` (punto) |
 | `(ihs:api-lote ((f1 ...) (f2 ...)))` | varias en un solo deshacer |
 
