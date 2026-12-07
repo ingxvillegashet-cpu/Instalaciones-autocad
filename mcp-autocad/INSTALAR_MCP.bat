@@ -2,6 +2,8 @@
 chcp 65001 >nul
 cd /d "%~dp0"
 title Instalar MCP de AutoCAD
+echo  Cierre la app de Claude por completo antes de continuar ^(clic derecho en su icono junto al reloj, Salir^).
+pause
 set "PY="
 py -3 -c "import sys" >nul 2>nul && set "PY=py -3"
 if not defined PY python -c "import sys" >nul 2>nul && set "PY=python"
