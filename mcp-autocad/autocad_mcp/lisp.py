@@ -32,7 +32,9 @@ def lisp(v: Any) -> str:
         limpio = v.replace("\r", " ").replace("\n", " ")
         return '"' + limpio.replace("\\", "\\\\").replace('"', '\\"') + '"'
     if isinstance(v, dict):
-        partes = [f"({lisp(str(k))} . {lisp(x)})" for k, x in v.items() if x is not None]
+        # lista como valor: ("k" a b) en vez de ("k" . (a b)); es lo mismo en LISP y no depende del lector
+        partes = [f"({lisp(str(k))} {' '.join(lisp(y) for y in x)})" if isinstance(x, (list, tuple)) and x
+                  else f"({lisp(str(k))} . {lisp(x)})" for k, x in v.items() if x is not None]
         return "(" + " ".join(partes) + ")"
     if isinstance(v, (list, tuple)):
         return "(" + " ".join(lisp(x) for x in v) + ")"

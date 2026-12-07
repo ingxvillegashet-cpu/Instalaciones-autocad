@@ -8318,7 +8318,7 @@ Consumo diario del dibujo: " (nth 1 l) " L/día."))))
 ;;;  Nada de este archivo usa el modelador 3D (sin sólidos, regiones ni superficies).
 ;;; ===========================================================================
 
-(setq *ihs-api-ver* "1.0")
+(setq *ihs-api-ver* "1.1")
 (setq *ihs-api* nil)
 (setq *ihs-api-opts* nil)
 (setq *ihs-api-avisos* nil)
@@ -8329,7 +8329,7 @@ Consumo diario del dibujo: " (nth 1 l) " L/día."))))
 (setq *ihs-api-informe* nil)
 (setq *ihs-api-funcs*
   '(ihs:api-version ihs:api-catalogo ihs:api-info ihs:api-config ihs:api-tub ihs:api-mueble
-    ihs:api-simb ihs:api-reg ihs:api-borrar ihs:api-calcular ihs:api-lote))
+    ihs:api-simb ihs:api-reg ihs:api-borrar ihs:api-mover-tub ihs:api-calcular ihs:api-lote))
 
 ;;; ---------------------------------------------------------------------------
 ;;;  Utilerías
@@ -8772,6 +8772,148 @@ Consumo diario del dibujo: " (nth 1 l) " L/día."))))
       (T (entdel e) (setq n (1+ n)))))
   (if (> n 0) (ihs:marcar-nudos))
   (ihs:api-obj (list (cons "borrados" n) (cons "no_borrados" (reverse no)))))
+
+;;; ---------------------------------------------------------------------------
+;;;  MODIFICAR EL TRAZO de una tubería existente, conservando todo: handle, datos IHS, fijo, gasto
+;;;  (ihs:api-mover-tub handle opts)
+;;;   opts (una de las tres formas de cambiar el trazo):
+;;;     puntos    : ((x y) ...) trazo completo nuevo (2 o más puntos)
+;;;     vertices  : ((i (x y)) ...) mueve solo esos vértices (0 = inicio, -1 = final)
+;;;     dx dy     : desplaza toda la tubería
+;;;   y además:
+;;;     conectadas (T)  : arrastra los extremos de otras tuberías IHS que llegaban a los puntos movidos
+;;;     etq, flu        : rehacer etiqueta / flechas (por omisión: las que ya tenía)
+;;;     giro ("C"|"R")  : "R" vuelve a hacer los dobleces con radio (tubería flexible)
+;;;  Las etiquetas y flechas se rehacen en el trazo nuevo. La tubería a grosor real (IHSREAL) de esa
+;;;  tubería se borra: hay que volver a generarla.
+;;; ---------------------------------------------------------------------------
+;; (etiquetas flechas tenia-etq tenia-flechas) de la tubería e
+(defun ihs:api-anot (e / etqs fl)
+  (setq etqs (ihs:pz-etqs e) fl (ihs:flechas-de e))
+  (list etqs fl
+        (vl-some '(lambda (t1) (not (ihs:etq-lon-p (cdr (assoc "IHS_ETQ" (cdr (assoc -3 (entget t1 '("IHS_ETQ"))))))))) etqs)
+        (if fl T)))
+(defun ihs:api-anot-borrar (an)
+  (foreach x (append (car an) (cadr an)) (if (entget x) (entdel x))))
+
+;; lista l con el elemento k cambiado por x
+(defun ihs:api-nth-put (l k x / i r)
+  (setq i 0)
+  (foreach y l (setq r (cons (if (= i k) x y) r) i (1+ i)))
+  (reverse r))
+
+;; cambia los vértices de la LWPOLYLINE (o LINE de 2 puntos) e por pts, sin dobleces; conserva capa y XDATA
+(defun ihs:api-set-vertices (e pts / ed typ cab nrm)
+  (setq ed (entget e) typ (cdr (assoc 0 ed)))
+  (cond
+    ((= typ "LINE")
+     (if (/= (length pts) 2)
+       (ihs:api-falla "Esta tubería es una LINE: solo acepta 2 puntos (dibújela de nuevo con ihs_tuberia)."))
+     (setq ed (subst (cons 10 (ihs:3d (car pts))) (assoc 10 ed) ed))
+     (setq ed (subst (cons 11 (ihs:3d (cadr pts))) (assoc 11 ed) ed))
+     (entmod ed))
+    ((= typ "LWPOLYLINE")
+     (setq nrm (assoc 210 ed))
+     (foreach g ed
+       (if (not (member (car g) '(10 40 41 42 91 210 -1 330 5)))
+         (setq cab (cons (if (= (car g) 90) (cons 90 (length pts)) g) cab))))
+     (entmod (append (list (assoc -1 ed)) (reverse cab)
+                     (mapcar '(lambda (p) (cons 10 (ihs:2d p))) pts)
+                     (if nrm (list nrm)))))
+    (T (ihs:api-falla (strcat "La tubería es " typ ": solo se modifican LWPOLYLINE y LINE."))))
+  (entupd e))
+
+(defun ihs:api-mover-tub (h opts / e d typ old new vs dx dy cnx tol movs an etq flu giro bul
+                                 otras ss i o od oan arr n dat nr)
+  (setq e (ihs:api-ent h) d (ihs:getdata e) typ (cdr (assoc 0 (entget e))))
+  (if (not (and d (member typ '("LWPOLYLINE" "LINE"))))
+    (ihs:api-falla (strcat h " no es una tubería IHS.")))
+  (setq old (if (= typ "LINE")
+              (list (cdr (assoc 10 (entget e))) (cdr (assoc 11 (entget e))))
+              (ihs:vertices e))
+        bul (vl-some '(lambda (g) (and (= (car g) 42) (> (abs (cdr g)) 1e-9))) (entget e))
+        tol (ihs:tol-nudo)
+        cnx (ihs:api-sino (ihs:api-get opts "conectadas" T)))
+  ;; trazo nuevo
+  (cond
+    ((setq new (ihs:api-get opts "puntos" nil))
+     (if (not (and (listp new) (> (length new) 1))) (ihs:api-falla "«puntos» necesita al menos 2 puntos."))
+     (setq new (mapcar 'ihs:api-pt new))
+     ;; puntos que se movieron: los extremos siempre; los intermedios si el número de vértices es igual
+     (setq movs (if (= (length new) (length old))
+                  (mapcar 'list old new)
+                  (list (list (car old) (car new)) (list (last old) (last new))))))
+    ((setq vs (ihs:api-get opts "vertices" nil))
+     (setq new (mapcar 'ihs:3d old))
+     (foreach v (if (listp vs) vs nil)
+       (if (not (and (listp v) (numberp (car v)) (cadr v)))
+         (ihs:api-falla "«vertices» va como ((i (x y)) ...)."))
+       (setq i (fix (car v)))
+       (if (< i 0) (setq i (+ (length old) i)))
+       (if (not (<= 0 i (1- (length old))))
+         (ihs:api-falla (strcat "La tubería tiene " (itoa (length old)) " vértices (0 a " (itoa (1- (length old)))
+                                "); no existe el vértice " (itoa (fix (car v))) ".")))
+       (setq new (ihs:api-nth-put new i (ihs:api-pt (cadr v)))))
+     (setq movs (mapcar 'list old new)))
+    ((or (ihs:api-get opts "dx" nil) (ihs:api-get opts "dy" nil))
+     (setq dx (ihs:api-num (ihs:api-get opts "dx" nil) 0.0) dy (ihs:api-num (ihs:api-get opts "dy" nil) 0.0))
+     (setq new (mapcar '(lambda (p) (list (+ (car p) dx) (+ (cadr p) dy) 0.0)) old)
+           movs (mapcar 'list old new)))
+    (T (ihs:api-falla "Indique el trazo nuevo: «puntos», «vertices» o «dx»/«dy».")))
+  (setq movs (vl-remove-if '(lambda (m) (< (distance (ihs:2d (car m)) (ihs:2d (cadr m))) 1e-8)) movs))
+  ;; otras tuberías IHS con un extremo en un punto que se mueve: ((o ini punto-nuevo) ...)
+  (if (and cnx movs (setq ss (ssget "_X" '((0 . "LINE,LWPOLYLINE") (410 . "Model") (-3 ("IHS"))))))
+    (progn
+      (setq i 0)
+      (repeat (sslength ss)
+        (setq o (ssname ss i) i (1+ i))
+        (if (and (not (eq o e)) (setq od (ihs:getdata o))
+                 (or (= (car od) (car d)) (and (member (car od) '("AC" "RAC")) (member (car d) '("AC" "RAC")))))
+          (foreach ini '(T nil)
+            (foreach m movs
+              (if (< (distance (ihs:2d (car m))
+                               (ihs:2d (if ini (vlax-curve-getstartpoint o) (vlax-curve-getendpoint o))))
+                     tol)
+                (setq otras (cons (list o ini (cadr m)) otras)))))))))
+  ;; anotaciones de todas las tuberías que cambian (antes de moverlas: las flechas se buscan sobre el trazo)
+  (setq an (ihs:api-anot e))
+  (foreach x otras (if (not (assoc (car x) oan)) (setq oan (cons (cons (car x) (ihs:api-anot (car x))) oan))))
+  (setq etq (ihs:api-sino (ihs:api-get opts "etq" (if (caddr an) T 'FALSE)))
+        flu (ihs:api-sino (ihs:api-get opts "flu" (if (cadddr an) T 'FALSE)))
+        giro (strcase (ihs:api-txt (ihs:api-get opts "giro" "C"))))
+  (ihs:paso "API: mover tubería")
+  (ihs:api-anot-borrar an)
+  (foreach x oan (ihs:api-anot-borrar (cdr x)))
+  (if (> (setq nr (ihs:real-borrar (cons h (mapcar '(lambda (x) (ihs:handle (car x))) oan)))) 0)
+    (ihs:api-aviso "Se borró la tubería a grosor real de lo que se movió: vuelva a correr IHSREAL."))
+  (if bul (ihs:api-aviso "La tubería tenía dobleces con radio: quedó con esquinas (use giro \"R\" para rehacerlos)."))
+  (ihs:api-set-vertices e new)
+  (foreach x otras (ihs:mover-extremo (car x) (cadr x) (caddr x)))
+  (if (= giro "R")
+    (progn
+      (setq dat (list (nth 0 d) (nth 1 d) (nth 2 d) (nth 3 d) (nth 4 d) etq flu (ihs:cfg "ETQLON" nil) "R"
+                      (member (nth 0 d) '("AC" "RAC")) (nth 5 d) (nth 6 d)))
+      (ihs:giros e dat)
+      (if (not (entget e))
+        (progn (setq e (entlast)) (ihs:api-aviso (strcat "Con los dobleces la tubería quedó con handle " (ihs:handle e) "."))))))
+  (ihs:paso "API: nudos")
+  (setq n (ihs:nudos e))
+  (if (> n 0) (ihs:api-aviso "Se creó una tee sobre una tubería existente."))
+  (ihs:paso "API: etiquetas")
+  (ihs:auto-etq e etq flu)
+  (foreach x oan
+    (if (entget (car x)) (ihs:auto-etq (car x) (caddr (cdr x)) (cadddr (cdr x))))
+    (setq arr (cons (ihs:handle (car x)) arr)))
+  (ihs:paso "API: puntos de revisión")
+  (ihs:marcar-nudos)
+  (ihs:api-obj
+    (list (cons "handle" (ihs:handle e)) (cons "sistema" (nth 0 d)) (cons "diametro" (nth 2 d))
+          (cons "largo_m" (ihs:api-r (/ (ihs:largo e) (ihs:u))))
+          (cons "puntos" (mapcar 'ihs:api-ptj (if (= (cdr (assoc 0 (entget e))) "LINE")
+                                               (list (cdr (assoc 10 (entget e))) (cdr (assoc 11 (entget e))))
+                                               (ihs:vertices e))))
+          (cons "arrastradas" (if arr (reverse arr) 'VACIO))
+          (cons "tees" n))))
 
 ;;; ---------------------------------------------------------------------------
 ;;;  INFO: lo que hay de IHS en el espacio modelo

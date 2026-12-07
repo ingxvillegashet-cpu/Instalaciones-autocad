@@ -52,7 +52,7 @@ def test_ida_y_vuelta(tmp_path, monkeypatch):
 def test_herramientas_publicadas():
     nombres = {t.name for t in asyncio.run(servidor.app.list_tools())}
     assert {"autocad_estado", "ihs_catalogo", "ihs_info", "ihs_tuberia", "ihs_mueble", "ihs_simbolo",
-            "ihs_registro", "ihs_lote", "ihs_borrar", "ihs_configurar", "ihs_calcular",
+            "ihs_registro", "ihs_lote", "ihs_borrar", "ihs_modificar_tuberia", "ihs_configurar", "ihs_calcular",
             "autocad_zoom_extension"} <= nombres
 
 
@@ -64,3 +64,13 @@ def test_lote_mueble_con_tipo_de_salida(monkeypatch):
                         "puntos": [[0, 0], [1, 0]]}])
     assert '(ihs:api-mueble "LAV" (1.0 2.0) (("tipo" . "AC")))' in capturado["f"]
     assert '(ihs:api-tub "AF"' in capturado["f"]
+
+
+def test_modificar_tuberia():
+    f = servidor._f_modificar("91F", vertices=[{"i": -1, "punto": [5, 2]}], conectadas=False)
+    assert f == '(ihs:api-mover-tub "91F" (("vertices" (-1 (5.0 2.0))) ("conectadas" . "NO")))'
+    f = servidor._f_modificar("91F", dx=0.5)
+    assert f == '(ihs:api-mover-tub "91F" (("dx" . 0.5)))'
+    f = servidor._f_modificar("91F", puntos=[[0, 0], [3, 0]], etiqueta=True)
+    assert f == '(ihs:api-mover-tub "91F" (("puntos" (0.0 0.0) (3.0 0.0)) ("etq" . "T")))'
+    assert servidor.ihs_modificar_tuberia("91F", puntos=[[0, 0], [1, 0]], dx=1)["ok"] is False
