@@ -54,3 +54,13 @@ def test_herramientas_publicadas():
     assert {"autocad_estado", "ihs_catalogo", "ihs_info", "ihs_tuberia", "ihs_mueble", "ihs_simbolo",
             "ihs_registro", "ihs_lote", "ihs_borrar", "ihs_configurar", "ihs_calcular",
             "autocad_zoom_extension"} <= nombres
+
+
+def test_lote_mueble_con_tipo_de_salida(monkeypatch):
+    capturado = {}
+    monkeypatch.setattr(servidor, "_ejecutar", lambda f, s=90: capturado.setdefault("f", f) and {"ok": True})
+    servidor.ihs_lote([{"operacion": "mueble", "mueble": "LAV", "punto": [1, 2], "tipo": "AC"},
+                       {"tipo": "tuberia", "sistema": "AF", "material": "CPVC", "diametro": "19",
+                        "puntos": [[0, 0], [1, 0]]}])
+    assert '(ihs:api-mueble "LAV" (1.0 2.0) (("tipo" . "AC")))' in capturado["f"]
+    assert '(ihs:api-tub "AF"' in capturado["f"]

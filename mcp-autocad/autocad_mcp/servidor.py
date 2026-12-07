@@ -147,14 +147,19 @@ def ihs_registro(punto: Punto, tipo: Optional[str] = None, nt: Optional[float] =
 
 @app.tool()
 def ihs_lote(operaciones: list[dict[str, Any]]) -> dict:
-    """Varias piezas en un solo paso de deshacer. Cada operación: {"tipo": "tuberia"|"mueble"|"simbolo"|"registro",
-    ...los mismos parámetros que la herramienta correspondiente}. Si una falla, las demás siguen."""
+    """Varias piezas en un solo paso de deshacer. Cada operación:
+    {"operacion": "tuberia"|"mueble"|"simbolo"|"registro", ...los mismos parámetros que la herramienta}.
+    En un mueble, "tipo" es el de la salida (AF, AC, AFAC, DES). Si una falla, las demás siguen."""
     formas = []
     for i, op in enumerate(operaciones):
         op = dict(op)
-        f = _LOTE.get(str(op.pop("tipo", "")).lower())
+        clase = op.pop("operacion", None)
+        if clase is None and str(op.get("tipo", "")).lower() in _LOTE:   # forma anterior: "tipo" = operación
+            clase = op.pop("tipo")
+        f = _LOTE.get(str(clase or "").lower())
         if not f:
-            return {"ok": False, "error": f"Operación {i + 1}: tipo debe ser tuberia, mueble, simbolo o registro."}
+            return {"ok": False,
+                    "error": f"Operación {i + 1}: falta \"operacion\" (tuberia, mueble, simbolo o registro)."}
         try:
             formas.append(f(**op))
         except TypeError as e:
