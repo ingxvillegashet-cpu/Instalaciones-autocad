@@ -26,6 +26,7 @@ regresa a Claude. Todo lo de una llamada se deshace con un solo `U`.
 | `autocad_leer_arquitectura` | solo lectura: líneas de muros/ejes en una ventana (también dentro de xrefs y bloques) |
 | `ihs_rotulo` / `ihs_rotulos` / `ihs_borrar_rotulo` | rótulo de grupo con elipse (como IHSROTULO), lista y borra |
 | `ihs_quitar_etiquetas` | quita etiquetas sueltas o flechas de tuberías |
+| `ihs_rotulos_equipo` / `ihs_rotulo_equipo` | lista y arregla los rótulos de equipo de bombas y calentadores (duplicados, posición) |
 | `ihs_borrar` | borra objetos de IHS por handle |
 | `ihs_configurar` | escala, unidades y demás configuración del dibujo |
 | `ihs_calcular` | IHSCALCULAR completo, con memoria Word y .hidro |

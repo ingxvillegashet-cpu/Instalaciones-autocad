@@ -53,7 +53,7 @@ def test_herramientas_publicadas():
     nombres = {t.name for t in asyncio.run(servidor.app.list_tools())}
     assert {"autocad_estado", "ihs_catalogo", "ihs_info", "ihs_tuberia", "ihs_mueble", "ihs_simbolo",
             "ihs_registro", "ihs_lote", "ihs_borrar", "ihs_modificar_tuberia", "autocad_leer_arquitectura", "ihs_rotulo", "ihs_rotulos",
-            "ihs_borrar_rotulo", "ihs_quitar_etiquetas", "ihs_configurar", "ihs_calcular",
+            "ihs_borrar_rotulo", "ihs_quitar_etiquetas", "ihs_configurar", "ihs_calcular", "ihs_rotulos_equipo", "ihs_rotulo_equipo",
             "autocad_zoom_extension"} <= nombres
 
 
@@ -97,3 +97,11 @@ def test_calcular_por_zona(monkeypatch):
     monkeypatch.setattr(servidor, "_ejecutar", lambda f, s=90: capturado.setdefault("f", f) and {"ok": True})
     servidor.ihs_calcular(seleccion=["90C", "917"], zona="Departamentos")
     assert '("seleccion" "90C" "917")' in capturado["f"] and '("zona" . "Departamentos")' in capturado["f"]
+
+
+def test_rotulo_equipo(monkeypatch):
+    capturado = {}
+    monkeypatch.setattr(servidor, "_ejecutar", lambda f, s=90: capturado.setdefault("f", f) and {"ok": True})
+    servidor.ihs_rotulo_equipo("28DC2", adoptar="1A2B", punto=[49.4, 22.0], borrar=["3C4D"])
+    assert capturado["f"] == ('(ihs:api-equipo "28DC2" (("adoptar" . "1A2B") ("punto" 49.4 22.0) '
+                              '("borrar" "3C4D")))')

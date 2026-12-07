@@ -31,6 +31,8 @@ Coordenadas en el SCU universal (WCS) y en unidades de dibujo; ángulos en grado
 | `(ihs:api-rotulo p1 p2 p3 opts)` | rótulo de grupo como IHSROTULO (elipse p1-p2 atravesada, texto en p3). opts: `quitar_etq` (T) |
 | `(ihs:api-rotulos nil)` / `(ihs:api-borrar-rotulo handles)` | lista / borra rótulos de grupo |
 | `(ihs:api-quitar handles opts)` | quita etiquetas (`etq` T) y/o flechas (`flu`) de tuberías |
+| `(ihs:api-equipos opts)` | rótulos de equipo (MText de bombas y calentadores): símbolos con su rótulo y MText huérfanos |
+| `(ihs:api-equipo handle opts)` | rótulo de equipo de un símbolo: `adoptar` (MText huérfano pasa a ser el suyo), `punto` (lo mueve), `borrar` (huérfanos) |
 | `(ihs:api-calcular opts)` | IHSCALCULAR de todo el dibujo. opts: `memoria` (T), `corregir_ids`, `actualizar_bombas`, `tabla_registros` (punto); por zona (como Seleccionar): `seleccion` (handles), `zona`, `uso`, `cantidad`, `dotacion`, `cisterna` |
 | `(ihs:api-lote ((f1 ...) (f2 ...)))` | varias en un solo deshacer |
 

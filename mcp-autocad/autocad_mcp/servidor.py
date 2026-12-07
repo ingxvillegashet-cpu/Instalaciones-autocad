@@ -250,6 +250,24 @@ def ihs_borrar_rotulo(handles: list[str]) -> dict:
 
 
 @app.tool()
+def ihs_rotulos_equipo() -> dict:
+    """Rótulos de equipo (MText que el cálculo pone junto a bombas, bombas de recirculación y calentadores):
+    símbolos con su rótulo ligado y todos los MText de equipo; huerfano=True si ningún símbolo lo usa (p. ej. quedó
+    de un símbolo borrado y ahora se encima con el nuevo)."""
+    return _ejecutar(forma("ihs:api-equipos", None), 60)
+
+
+@app.tool()
+def ihs_rotulo_equipo(simbolo: str, adoptar: Optional[str] = None, punto: Optional[Punto] = None,
+                      borrar: Optional[list[str]] = None) -> dict:
+    """Arregla el rótulo de equipo de un símbolo (bomba o calentador). adoptar: handle de un rótulo huérfano que
+    pasa a ser el del símbolo (el que tenía se borra; al recalcular se actualiza ese). punto: mueve el rótulo.
+    borrar: handles de rótulos huérfanos a borrar (los ligados a un símbolo no se borran)."""
+    o = opciones(adoptar=adoptar, punto=list(map(float, punto)) if punto else None, borrar=borrar or None)
+    return _ejecutar(forma("ihs:api-equipo", simbolo, o))
+
+
+@app.tool()
 def ihs_quitar_etiquetas(handles: list[str], etiquetas: bool = True, flechas: bool = False) -> dict:
     """Quita las etiquetas sueltas y/o las flechas de flujo de esas tuberías (como IHSQUITAR)."""
     return _ejecutar(forma("ihs:api-quitar", handles,
