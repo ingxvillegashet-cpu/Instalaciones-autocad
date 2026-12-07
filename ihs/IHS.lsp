@@ -8318,7 +8318,7 @@ Consumo diario del dibujo: " (nth 1 l) " L/día."))))
 ;;;  Nada de este archivo usa el modelador 3D (sin sólidos, regiones ni superficies).
 ;;; ===========================================================================
 
-(setq *ihs-api-ver* "1.2")
+(setq *ihs-api-ver* "1.3")
 (setq *ihs-api* nil)
 (setq *ihs-api-opts* nil)
 (setq *ihs-api-avisos* nil)
@@ -8329,7 +8329,8 @@ Consumo diario del dibujo: " (nth 1 l) " L/día."))))
 (setq *ihs-api-informe* nil)
 (setq *ihs-api-funcs*
   '(ihs:api-version ihs:api-catalogo ihs:api-info ihs:api-config ihs:api-tub ihs:api-mueble
-    ihs:api-simb ihs:api-reg ihs:api-borrar ihs:api-mover-tub ihs:api-geom ihs:api-calcular ihs:api-lote))
+    ihs:api-simb ihs:api-reg ihs:api-borrar ihs:api-mover-tub ihs:api-geom ihs:api-rotulo ihs:api-rotulos
+    ihs:api-borrar-rotulo ihs:api-quitar ihs:api-calcular ihs:api-lote))
 
 ;;; ---------------------------------------------------------------------------
 ;;;  Utilerías
@@ -9020,6 +9021,82 @@ Consumo diario del dibujo: " (nth 1 l) " L/día."))))
                           (ihs:api-obj nil)))
           (cons "total" *ihs-geo-n*)
           (cons "truncado" (if *ihs-geo-trunc* T 'FALSE)))))
+
+;;; ---------------------------------------------------------------------------
+;;;  RÓTULO DE GRUPO (como IHSROTULO): elipse atravesada a las tuberías + flecha + texto
+;;;  (ihs:api-rotulo p1 p2 p3 opts)
+;;;   p1 p2: extremos de la elipse (debe cruzar las tuberías); p3: punto donde va el texto
+;;;   opts: quitar_etq (T): borra las etiquetas sueltas de las tuberías que cruza (las que se enciman)
+;;;  El gasto (LPS) sale si ya se corrió IHSCALCULAR; al recalcular se actualiza solo.
+;;; ---------------------------------------------------------------------------
+(defun ihs:api-rotulo (p1 p2 p3 opts / tubos n hs ne ss t1 x)
+  (setq p1 (ihs:api-pt p1) p2 (ihs:api-pt p2) p3 (ihs:api-pt p3))
+  (setq tubos (ihs:rot-tubos p1 p2))
+  (if (not tubos) (ihs:api-falla "La elipse no cruza tuberías IHS: trácela atravesada al grupo."))
+  (setq ne 0)
+  (if (ihs:api-sino (ihs:api-get opts "quitar_etq" T))
+    (foreach e tubos (foreach t1 (ihs:pz-etqs e) (entdel t1) (setq ne (1+ ne)))))
+  (ihs:paso "API: rótulo")
+  (setq n (ihs:rot-crear p1 p2 p3))
+  (setq hs (mapcar 'ihs:handle tubos))
+  (ihs:api-obj
+    (list (cons "tuberias" hs) (cons "texto" (ihs:rot-texto tubos)) (cons "etiquetas_borradas" ne)
+          (cons "con_gasto" (if (vl-some 'ihs:q-get tubos) T 'FALSE)))))
+
+;; rótulos existentes (para no duplicar): handle del texto, extremos de la elipse, punto del texto, texto
+(defun ihs:api-rotulos (opts / ss i t1 x pts r)
+  (if (setq ss (ssget "_X" '((0 . "MTEXT") (-3 ("IHS_ROT")))))
+    (repeat (setq i (sslength ss))
+      (setq t1 (ssname ss (setq i (1- i)))
+            x (cdr (assoc "IHS_ROT" (cdr (assoc -3 (entget t1 '("IHS_ROT"))))))
+            pts (mapcar 'cdr (vl-remove-if-not '(lambda (y) (= (car y) 1010)) x)))
+      (setq r (cons (ihs:api-obj (list (cons "handle" (ihs:handle t1))
+                                       (cons "p1" (ihs:api-ptj (car pts))) (cons "p2" (ihs:api-ptj (cadr pts)))
+                                       (cons "texto_en" (ihs:api-ptj (cdr (assoc 10 (entget t1)))))
+                                       (cons "texto" (cdr (assoc 1 (entget t1))))))
+                    r))))
+  (if r r 'VACIO))
+
+;; borra un rótulo completo (texto, elipse, línea y punta de la flecha) por el handle de su texto
+(defun ihs:api-borrar-rotulo (handles / n t1 x ln lay pb pts q ss i o)
+  (setq n 0)
+  (foreach h (if (listp handles) handles (list handles))
+    (if (and (= (type h) 'STR) (setq t1 (ihs:de-handle h))
+             (setq x (cdr (assoc "IHS_ROT" (cdr (assoc -3 (entget t1 '("IHS_ROT"))))))))
+      (progn
+        (setq lay (cdr (assoc 8 (entget t1)))
+              pts (mapcar 'cdr (vl-remove-if-not '(lambda (y) (= (car y) 1010)) x))
+              ln (ihs:de-handle (cdr (last (vl-remove-if-not '(lambda (y) (= (car y) 1005)) x)))))
+        ;; la punta no guarda handle: polilínea que arranca donde acaba la línea, o bloque en la punta
+        (if ln
+          (progn
+            (setq pb (vlax-curve-getendpoint ln))
+            (setq q (if (< (distance (ihs:2d pb) (ihs:2d (car pts))) (distance (ihs:2d pb) (ihs:2d (cadr pts))))
+                      (car pts) (cadr pts)))
+            (if (setq ss (ssget "_X" (list '(0 . "LWPOLYLINE,INSERT") (cons 8 lay))))
+              (repeat (setq i (sslength ss))
+                (setq o (ssname ss (setq i (1- i))))
+                (if (and (not (eq o ln))
+                         (or (and (= (cdr (assoc 0 (entget o))) "LWPOLYLINE")
+                                  (< (distance (ihs:2d (vlax-curve-getstartpoint o)) (ihs:2d pb)) 1e-6))
+                             (and (= (cdr (assoc 0 (entget o))) "INSERT")
+                                  (< (distance (ihs:2d (cdr (assoc 10 (entget o)))) (ihs:2d q)) 1e-6))))
+                  (entdel o))))))
+        (foreach g x (if (= (car g) 1005) (ihs:borra-handle (cdr g))))
+        (entdel t1) (setq n (1+ n)))
+      (ihs:api-aviso (strcat (ihs:api-txt h) " no es un rótulo IHS."))))
+  (ihs:api-obj (list (cons "borrados" n))))
+
+;; quita etiquetas y/o flechas de tuberías (como IHSQUITAR). opts: etq (T), flu (nil)
+(defun ihs:api-quitar (handles opts / e n m)
+  (setq n 0 m 0)
+  (foreach h (if (listp handles) handles (list handles))
+    (if (and (setq e (ihs:de-handle h)) (ihs:getdata e))
+      (progn
+        (if (ihs:api-sino (ihs:api-get opts "etq" T)) (foreach x (ihs:pz-etqs e) (entdel x) (setq n (1+ n))))
+        (if (ihs:api-sino (ihs:api-get opts "flu" nil)) (foreach x (ihs:flechas-de e) (entdel x) (setq m (1+ m)))))
+      (ihs:api-aviso (strcat (ihs:api-txt h) " no es una tubería IHS."))))
+  (ihs:api-obj (list (cons "etiquetas" n) (cons "flechas" m))))
 
 ;;; ---------------------------------------------------------------------------
 ;;;  INFO: lo que hay de IHS en el espacio modelo
