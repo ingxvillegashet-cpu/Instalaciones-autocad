@@ -1,0 +1,56 @@
+"""Pruebas sin AutoCAD: traducción a LISP, ida y vuelta de archivos y lista de herramientas.
+Correr:  python -m pytest pruebas   (desde mcp-autocad/)"""
+import asyncio
+import json
+import threading
+import time
+
+import pytest
+
+from autocad_mcp import puente
+from autocad_mcp.lisp import forma, lisp
+from autocad_mcp import servidor
+
+
+def test_lisp_basico():
+    assert lisp(None) == "nil" and lisp(True) == "T" and lisp(3) == "3"
+    assert lisp(5.0) == "5.0" and lisp(0.125) == "0.125" and lisp(1e-5) == "0.00001"
+    assert lisp('a"b\\c') == '"a\\"b\\\\c"'
+    assert lisp({"tramo": "RAM", "x": None}) == '(("tramo" . "RAM"))'
+    assert lisp([[0, 0], [5.5, 3]]) == "((0 0) (5.5 3))"
+
+
+def test_forma_solo_api():
+    assert forma("ihs:api-version") == "(ihs:api-version)"
+    with pytest.raises(ValueError):
+        forma("command", "_BOX")
+
+
+def test_tuberia_igual_a_la_probada_en_autocad():
+    f = servidor._f_tuberia("AF", "CPVC", 19, [[0, 0], [5, 0], [5, 3]], tramo="RAM")
+    assert f == '(ihs:api-tub "AF" "CPVC" "19" ((0.0 0.0) (5.0 0.0) (5.0 3.0)) (("tramo" . "RAM")))'
+
+
+def test_ida_y_vuelta(tmp_path, monkeypatch):
+    monkeypatch.setattr(puente, "CARPETA", tmp_path)
+
+    def autocad_falso(cmd):
+        assert cmd == "IHSAPI\n"
+        txt = (tmp_path / "entrada.lsp").read_text(encoding="utf-8")
+        rid = txt.split('"')[1]
+        def responder():
+            time.sleep(0.2)
+            (tmp_path / "salida.json").write_text(
+                json.dumps({"id": rid, "ok": True, "result": {"handle": "90C"}, "error": None, "avisos": []}),
+                encoding="utf-8")
+        threading.Thread(target=responder).start()
+
+    r = puente.llamar("(ihs:api-version)", 5, enviar=autocad_falso)
+    assert r["ok"] and r["result"]["handle"] == "90C"
+
+
+def test_herramientas_publicadas():
+    nombres = {t.name for t in asyncio.run(servidor.app.list_tools())}
+    assert {"autocad_estado", "ihs_catalogo", "ihs_info", "ihs_tuberia", "ihs_mueble", "ihs_simbolo",
+            "ihs_registro", "ihs_lote", "ihs_borrar", "ihs_configurar", "ihs_calcular",
+            "autocad_zoom_extension"} <= nombres
