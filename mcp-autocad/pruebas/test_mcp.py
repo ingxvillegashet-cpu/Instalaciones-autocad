@@ -105,3 +105,41 @@ def test_rotulo_equipo(monkeypatch):
     servidor.ihs_rotulo_equipo("28DC2", adoptar="1A2B", punto=[49.4, 22.0], borrar=["3C4D"])
     assert capturado["f"] == ('(ihs:api-equipo "28DC2" (("adoptar" . "1A2B") ("punto" 49.4 22.0) '
                               '("borrar" "3C4D")))')
+
+
+def test_herramientas_areas_tributarias():
+    nombres = {t.name for t in asyncio.run(servidor.app.list_tools())}
+    assert {"autocad_leer_polilineas", "ihs_modificar_simbolo", "ihs_areas_tributarias"} <= nombres
+
+
+def test_leer_polilineas(monkeypatch):
+    capturado = {}
+    monkeypatch.setattr(servidor, "_ejecutar", lambda f, s=90: capturado.setdefault("f", f) and {"ok": True})
+    servidor.autocad_leer_polilineas("IP-AREA-TRIB")
+    assert capturado["f"] == '(ihs:api-polis (("capas" . "IP-AREA-TRIB")))'
+    capturado.clear()
+    servidor.autocad_leer_polilineas("*AREA*", p1=[380, 5], p2=[400, 30], cerradas=False, vertices=False)
+    assert capturado["f"] == ('(ihs:api-polis (("capas" . "*AREA*") ("p1" 380.0 5.0) ("p2" 400.0 30.0) '
+                              '("cerradas" . "NO") ("vertices" . "NO")))')
+    assert servidor.autocad_leer_polilineas(p1=[0, 0])["ok"] is False
+
+
+def test_modificar_simbolo(monkeypatch):
+    assert servidor._f_modificar_simbolo("2A1F", area=71) == '(ihs:api-simb-mod "2A1F" (("area" . 71.0)))'
+    assert (servidor._f_modificar_simbolo("2A1F", atributos={"NUM": "BAP-2"})
+            == '(ihs:api-simb-mod "2A1F" (("atts" . (("NUM" . "BAP-2")))))')
+    assert servidor.ihs_modificar_simbolo("2A1F")["ok"] is False
+    capturado = {}
+    monkeypatch.setattr(servidor, "_ejecutar", lambda f, s=90: capturado.setdefault("f", f) and {"ok": True})
+    servidor.ihs_lote([{"operacion": "modificar_simbolo", "handle": "2A1F", "area": 71.0}])
+    assert capturado["f"] == '(ihs:api-lote ((ihs:api-simb-mod "2A1F" (("area" . 71.0)))))'
+
+
+def test_areas_tributarias(monkeypatch):
+    capturado = {}
+    monkeypatch.setattr(servidor, "_ejecutar", lambda f, s=90: capturado.setdefault("f", f) and {"ok": True})
+    servidor.ihs_areas_tributarias()
+    assert capturado["f"] == '(ihs:api-areas-trib (("capa" . "IP-AREA-TRIB")))'
+    capturado.clear()
+    servidor.ihs_areas_tributarias(aplicar=True, intensidad=133)
+    assert capturado["f"] == '(ihs:api-areas-trib (("capa" . "IP-AREA-TRIB") ("aplicar" . "T") ("intensidad" . 133)))'
