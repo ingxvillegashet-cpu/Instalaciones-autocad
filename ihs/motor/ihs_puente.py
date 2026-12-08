@@ -429,7 +429,18 @@ def construir(d):
         return mejor
 
     # 3) fuentes
-    for f in sorted(d.get("fuentes", []), key=lambda f: f.get("clave") != "medidor"):
+    # sin sistema fijo (descarga a red municipal): una por cada sistema que admite esa fuente
+    # y tiene tubería cerca (sanitario, pluvial o los dos si llegan juntos)
+    fuentes = []
+    for f in d.get("fuentes", []):
+        if f.get("sis"):
+            fuentes.append(f)
+            continue
+        X0, Y0 = float(f["x"]), Y(f["y"])
+        sist = [s for s in K.FUENTES if any(x[0] == f.get("clave") for x in K.FUENTES[s])
+                and nodo_cercano(s, f["nivel"], X0, Y0, radio * 2)]
+        fuentes += [dict(f, sis=s) for s in sist] or [f]
+    for f in sorted(fuentes, key=lambda f: f.get("clave") != "medidor"):
         niv, X, Yy = f["nivel"], float(f["x"]), Y(f["y"])
         sis = f.get("sis") or None
         if sis is None:

@@ -23,7 +23,7 @@ import fondo as F
 from modelo import Proyecto, proyecto_nuevo, dist_punto_segmento
 
 APP_NOMBRE = "Instalaciones NTC"
-APP_VERSION = "2.7.0"
+APP_VERSION = "2.7.1"
 EXT = ".hidro"
 
 # ---------------------------------------------------------------- paleta ---

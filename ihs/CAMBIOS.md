@@ -4,10 +4,11 @@ El número de versión aparece al cargar la aplicación ("IHS v2.2.0 cargado") y
 
 ## v2.2.2 – 8 dic 2026
 
-**Descarga pluvial a la calle** (motor sin cambios)
+**Descarga pluvial a la calle** (motor 2.7.1)
 
 - Nuevo símbolo **Descarga pluvial** (IHS_DESPLU, «D.P.»), en Pluvial. Se pone al final de la red pluvial donde sale a la calle o a la red pluvial; para el cálculo es la salida de la red, igual que el pozo de absorción, y ya no marca «no llega a ningún lado».
-- «Descarga a red municipal» (IHS_VARED) sigue siendo solo para sanitario.
+- «Descarga a red municipal» (IHS_VARED) ahora sirve para sanitario **y** pluvial: toma el sistema de la tubería que le llega. Si le llegan las dos (pluvial conectado al sanitario), es la descarga de ambas redes.
+- El motor cambia (2.7.1): INSTALAR.bat lo recompila solo, tarda unos minutos.
 
 ## v2.2.1 – 8 dic 2026
 
