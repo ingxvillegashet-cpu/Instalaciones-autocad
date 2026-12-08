@@ -16,7 +16,7 @@
 (setq *ihs-pz-simb*
   '(("IHS_TINACO" F "tinaco" "af") ("IHS_CIST" F "cisterna" "af") ("IHS_HIDRO" F "hidro" "af")
     ("IHS_BOMBA" F "hidro" "af") ("IHS_TOMA" F "toma" "af") ("IHS_VARED" F "descarga" "san")
-    ("IHS_CARCAMO" F "carcamo" "san") ("IHS_POZOABS" F "descarga" "pluv") ("IHS_TANQUE" F "tanque" "gas")
+    ("IHS_CARCAMO" F "carcamo" "san") ("IHS_POZOABS" F "descarga" "pluv") ("IHS_DESPLU" F "descarga" "pluv") ("IHS_TANQUE" F "tanque" "gas")
     ("IHS_CILINDRO" F "tanque" "gas") ("IHS_MEDGAS" F "medidor" "gas") ("IHS_BOMBACI" F "bomba" "pci")
     ("IHS_CALENT" M "cal_d" "") ("IHS_COL" M "col" "") ("IHS_COLPL" M "col_pl" "") ("IHS_GABCI" M "hidr" "")
     ("IHS_VCOMP" A "v_comp" "") ("IHS_VESF" A "v_esf" "") ("IHS_VCHK" A "v_check" "")

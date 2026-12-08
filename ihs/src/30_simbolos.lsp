@@ -76,6 +76,7 @@
          '(("NUM" "Clave del montante" "BAP-1" 2.2 -3.3 1.6 nil "L")))
    (list "IHS_COLPL" "Coladera pluvial de azotea" "P" "C.P." '((C 0 0 2) (C 0 0 1.2) (L -1.2 0 1.2 0) (L 0 -1.2 0 1.2)) nil)
    (list "IHS_REJILLA" "Rejilla pluvial (canal)" "P" "REJ." '((R -6 -1.2 6 1.2) (L -4 -1.2 -4 1.2) (L -2 -1.2 -2 1.2) (L 0 -1.2 0 1.2) (L 2 -1.2 2 1.2) (L 4 -1.2 4 1.2)) nil)
+   (list "IHS_DESPLU" "Descarga pluvial (a la calle / red pluvial)" "P" "D.P." '((L -4 0 2 0) (S 2 -1 2 1 4 0) (TL 5 0 1.8 "D.P.")) nil)
    (list "IHS_POZOABS" "Pozo de absorción" "P" "P.A." '((C 0 0 3) (L -2.1 -2.1 2.1 2.1) (L -2.1 2.1 2.1 -2.1)) nil)
    (list "IHS_GARGOLA" "Gárgola" "P" "GARG." '((R -1 -0.6 2.5 0.6) (L 2.5 0 3.5 -1)) nil)
    ;; ---------------- GAS

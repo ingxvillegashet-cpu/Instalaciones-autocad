@@ -14,7 +14,7 @@
 
 (setq *ihs-no-material*
   '("IHS_FLECHA" "IHS_PUNTO" "IHS_NIV" "IHS_NIVC" "IHS_NORTE" "IHS_SUBE" "IHS_BAJA" "IHS_PASA"
-    "IHS_VARED" "IHS_BAN" "IHS_BAJ" "IHS_BAP" "IHS_TV" "IHS_CONEX"))
+    "IHS_VARED" "IHS_DESPLU" "IHS_BAN" "IHS_BAJ" "IHS_BAP" "IHS_TV" "IHS_CONEX"))
 
 (defun ihs:desc-blk (n / s)
   (cond

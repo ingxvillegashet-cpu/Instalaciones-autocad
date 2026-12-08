@@ -2,6 +2,13 @@
 
 El número de versión aparece al cargar la aplicación ("IHS v2.2.0 cargado") y en el menú principal (comando IHS).
 
+## v2.2.2 – 8 dic 2026
+
+**Descarga pluvial a la calle** (motor sin cambios)
+
+- Nuevo símbolo **Descarga pluvial** (IHS_DESPLU, «D.P.»), en Pluvial. Se pone al final de la red pluvial donde sale a la calle o a la red pluvial; para el cálculo es la salida de la red, igual que el pozo de absorción, y ya no marca «no llega a ningún lado».
+- «Descarga a red municipal» (IHS_VARED) sigue siendo solo para sanitario.
+
 ## v2.2.1 – 8 dic 2026
 
 **Áreas tributarias de coladeras pluviales desde el MCP** (solo la API, API 1.7; motor sin cambios)
