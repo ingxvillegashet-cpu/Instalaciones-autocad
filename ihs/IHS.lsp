@@ -6,7 +6,7 @@
 ;;;  Comando principal: IHS
 ;;; ===========================================================================
 (vl-load-com)
-(setq *ihs-ver* "2.2.1")
+(setq *ihs-ver* "2.2.2")
 (setq *ihs-acad* (vlax-get-acad-object))
 (defun ihs:doc () (vla-get-activedocument *ihs-acad*))
 (defun ihs:space () (vla-get-block (vla-get-activelayout (ihs:doc))))
@@ -3756,6 +3756,7 @@
          '(("NUM" "Clave del montante" "BAP-1" 2.2 -3.3 1.6 nil "L")))
    (list "IHS_COLPL" "Coladera pluvial de azotea" "P" "C.P." '((C 0 0 2) (C 0 0 1.2) (L -1.2 0 1.2 0) (L 0 -1.2 0 1.2)) nil)
    (list "IHS_REJILLA" "Rejilla pluvial (canal)" "P" "REJ." '((R -6 -1.2 6 1.2) (L -4 -1.2 -4 1.2) (L -2 -1.2 -2 1.2) (L 0 -1.2 0 1.2) (L 2 -1.2 2 1.2) (L 4 -1.2 4 1.2)) nil)
+   (list "IHS_DESPLU" "Descarga pluvial (a la calle / red pluvial)" "P" "D.P." '((L -4 0 2 0) (S 2 -1 2 1 4 0) (TL 5 0 1.8 "D.P.")) nil)
    (list "IHS_POZOABS" "Pozo de absorción" "P" "P.A." '((C 0 0 3) (L -2.1 -2.1 2.1 2.1) (L -2.1 2.1 2.1 -2.1)) nil)
    (list "IHS_GARGOLA" "Gárgola" "P" "GARG." '((R -1 -0.6 2.5 0.6) (L 2.5 0 3.5 -1)) nil)
    ;; ---------------- GAS
@@ -4993,8 +4994,8 @@ La capa " lay " estaba bloqueada y no dejaba poner los datos del símbolo: se de
 ;;; clase F fuente, M mueble, A accesorio, R regulador, C columna (sube/baja)
 (setq *ihs-pz-simb*
   '(("IHS_TINACO" F "tinaco" "af") ("IHS_CIST" F "cisterna" "af") ("IHS_HIDRO" F "hidro" "af")
-    ("IHS_BOMBA" F "hidro" "af") ("IHS_TOMA" F "toma" "af") ("IHS_VARED" F "descarga" "san")
-    ("IHS_CARCAMO" F "carcamo" "san") ("IHS_POZOABS" F "descarga" "pluv") ("IHS_TANQUE" F "tanque" "gas")
+    ("IHS_BOMBA" F "hidro" "af") ("IHS_TOMA" F "toma" "af") ("IHS_VARED" F "descarga" "")
+    ("IHS_CARCAMO" F "carcamo" "san") ("IHS_POZOABS" F "descarga" "pluv") ("IHS_DESPLU" F "descarga" "pluv") ("IHS_TANQUE" F "tanque" "gas")
     ("IHS_CILINDRO" F "tanque" "gas") ("IHS_MEDGAS" F "medidor" "gas") ("IHS_BOMBACI" F "bomba" "pci")
     ("IHS_CALENT" M "cal_d" "") ("IHS_COL" M "col" "") ("IHS_COLPL" M "col_pl" "") ("IHS_GABCI" M "hidr" "")
     ("IHS_VCOMP" A "v_comp" "") ("IHS_VESF" A "v_esf" "") ("IHS_VCHK" A "v_check" "")
@@ -6883,7 +6884,7 @@ Consumo diario del dibujo: " (nth 1 l) " L/día."))))
 
 (setq *ihs-no-material*
   '("IHS_FLECHA" "IHS_PUNTO" "IHS_NIV" "IHS_NIVC" "IHS_NORTE" "IHS_SUBE" "IHS_BAJA" "IHS_PASA"
-    "IHS_VARED" "IHS_BAN" "IHS_BAJ" "IHS_BAP" "IHS_TV" "IHS_CONEX"))
+    "IHS_VARED" "IHS_DESPLU" "IHS_BAN" "IHS_BAJ" "IHS_BAP" "IHS_TV" "IHS_CONEX"))
 
 (defun ihs:desc-blk (n / s)
   (cond
