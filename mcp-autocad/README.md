@@ -24,6 +24,9 @@ regresa a Claude. Todo lo de una llamada se deshace con un solo `U`.
 | `ihs_lote` | varias piezas en un solo deshacer |
 | `ihs_modificar_tuberia` | acomoda una tubería existente (trazo nuevo, mover vértices o desplazar) sin perder sus datos; estira las que llegan a ella |
 | `autocad_leer_arquitectura` | solo lectura: líneas de muros/ejes en una ventana (también dentro de xrefs y bloques) |
+| `autocad_leer_polilineas` | solo lectura: polilíneas completas del dibujo por capa (área en m², perímetro, centroide, vértices con bulge) |
+| `ihs_modificar_simbolo` | cambia el área de una coladera pluvial o los atributos de un símbolo sin borrarlo |
+| `ihs_areas_tributarias` | asigna a cada coladera pluvial el área de la polilínea cerrada que la contiene (capa IP-AREA-TRIB); primero solo revisa |
 | `ihs_rotulo` / `ihs_rotulos` / `ihs_borrar_rotulo` | rótulo de grupo con elipse (como IHSROTULO), lista y borra |
 | `ihs_quitar_etiquetas` | quita etiquetas sueltas o flechas de tuberías |
 | `ihs_rotulos_equipo` / `ihs_rotulo_equipo` | lista y arregla los rótulos de equipo de bombas y calentadores (duplicados, posición) |

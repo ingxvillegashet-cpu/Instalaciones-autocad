@@ -25,6 +25,8 @@ INSTRUCCIONES = """Controla el AutoCAD 2027 de XAVIER con su programa IHS (hidr�
 - Para acomodar tuberías ya dibujadas usa ihs_modificar_tuberia (conserva sus datos); no las borres y redibujes.
 - Para ver muros y paños usa autocad_leer_arquitectura (solo lectura) en una ventana chica.
 - Nomenclatura de tuberías en grupo: ihs_rotulo (elipse + texto), en lugar de etiquetas sueltas encimadas.
+- Pluvial: áreas tributarias = polilíneas cerradas en la capa IP-AREA-TRIB, una por coladera; revisa con
+  ihs_areas_tributarias y escribe con aplicar=True. Para cambiar datos de un símbolo usa ihs_modificar_simbolo.
 - Nunca uses comandos del modelador 3D (BOX, EXTRUDE, REGION, etc.): truenan AutoCAD en esta PC.
 """
 
@@ -90,13 +92,18 @@ def _f_modificar(handle: str, puntos=None, vertices=None, dx=None, dy=None, cone
     return forma("ihs:api-mover-tub", str(handle), o)
 
 
+def _f_modificar_simbolo(handle: str, area=None, atributos=None) -> str:
+    o = opciones(area=None if area is None else float(area), atts=atributos or None)
+    return forma("ihs:api-simb-mod", str(handle), o)
+
+
 def _f_rotulo(p1: Punto, p2: Punto, texto_en: Punto, quitar_etiquetas=None) -> str:
     o = opciones(quitar_etq=None if quitar_etiquetas is None else ("T" if quitar_etiquetas else "NO"))
     return forma("ihs:api-rotulo", list(map(float, p1)), list(map(float, p2)), list(map(float, texto_en)), o)
 
 
 _LOTE = {"tuberia": _f_tuberia, "mueble": _f_mueble, "simbolo": _f_simbolo, "registro": _f_registro,
-         "modificar": _f_modificar, "rotulo": _f_rotulo}
+         "modificar": _f_modificar, "rotulo": _f_rotulo, "modificar_simbolo": _f_modificar_simbolo}
 
 
 # ---------------------------------------------------------------- herramientas
@@ -118,7 +125,9 @@ def ihs_catalogo() -> dict:
 @app.tool()
 def ihs_info(sistema: str = "", puntos: bool = False) -> dict:
     """Lo que ya hay de IHS en el espacio modelo: tuberías (handle, sistema, Ø, largo, extremos), salidas a mueble,
-    símbolos y registros. sistema filtra tuberías ("AF"...); puntos=True agrega los vértices."""
+    símbolos y registros. sistema filtra tuberías ("AF"...); puntos=True agrega los vértices.
+    Las coladeras pluviales (IHS_COLPL) traen area_m2: el área que capta guardada (null = sin capturar; el cálculo
+    toma 50 m2)."""
     return _ejecutar(forma("ihs:api-info", opciones(sistema=sistema or None, puntos=puntos or None)), 60)
 
 
@@ -176,8 +185,9 @@ def ihs_registro(punto: Punto, tipo: Optional[str] = None, nt: Optional[float] =
 @app.tool()
 def ihs_lote(operaciones: list[dict[str, Any]]) -> dict:
     """Varias piezas en un solo paso de deshacer. Cada operación:
-    {"operacion": "tuberia"|"mueble"|"simbolo"|"registro"|"modificar"|"rotulo", ...los mismos parámetros
-    que la herramienta} ("modificar" = ihs_modificar_tuberia, "rotulo" = ihs_rotulo).
+    {"operacion": "tuberia"|"mueble"|"simbolo"|"registro"|"modificar"|"modificar_simbolo"|"rotulo", ...los mismos
+    parámetros que la herramienta} ("modificar" = ihs_modificar_tuberia, "modificar_simbolo" = ihs_modificar_simbolo,
+    "rotulo" = ihs_rotulo).
     En un mueble, "tipo" es el de la salida (AF, AC, AFAC, DES). Si una falla, las demás siguen."""
     formas = []
     for i, op in enumerate(operaciones):
@@ -188,7 +198,8 @@ def ihs_lote(operaciones: list[dict[str, Any]]) -> dict:
         f = _LOTE.get(str(clase or "").lower())
         if not f:
             return {"ok": False,
-                    "error": f"Operación {i + 1}: falta \"operacion\" (tuberia, mueble, simbolo, registro, modificar o rotulo)."}
+                    "error": f"Operación {i + 1}: falta \"operacion\" (tuberia, mueble, simbolo, registro, modificar, "
+                             "modificar_simbolo o rotulo)."}
         try:
             formas.append(f(**op))
         except TypeError as e:
@@ -226,6 +237,45 @@ def autocad_leer_arquitectura(p1: Punto, p2: Punto, capas: Optional[str] = None,
     o = opciones(p1=list(map(float, p1)), p2=list(map(float, p2)), capas=capas or None,
                  solo_capas="T" if solo_capas else None, max=maximo)
     return _ejecutar(forma("ihs:api-geom", o), 120)
+
+
+@app.tool()
+def autocad_leer_polilineas(capas: str = "*", p1: Optional[Punto] = None, p2: Optional[Punto] = None,
+                            cerradas: bool = True, vertices: bool = True, maximo: Optional[int] = None) -> dict:
+    """SOLO LECTURA. Polilíneas completas (LWPOLYLINE y POLYLINE 2D) del espacio modelo del dibujo, no de xrefs ni
+    bloques, y sin las tuberías IHS. capas: comodín de AutoCAD ("IP-AREA-TRIB"). p1/p2: ventana opcional (las que
+    la tocan). cerradas (True): solo las cerradas. Cada una: handle, capa, cerrada, area_m2 (arcos incluidos),
+    perimetro_m, centro (centroide), caja y vertices [x, y, bulge]. maximo: 500 por omisión.
+    Los achurados (HATCH) no se leen: conviértalos antes a polilínea (HATCHGENERATEBOUNDARY)."""
+    o = opciones(capas=capas or "*", p1=list(map(float, p1)) if p1 else None,
+                 p2=list(map(float, p2)) if p2 else None, cerradas=None if cerradas else "NO",
+                 vertices=None if vertices else "NO", max=maximo)
+    if (p1 is None) != (p2 is None):
+        return {"ok": False, "error": "La ventana necesita p1 y p2."}
+    return _ejecutar(forma("ihs:api-polis", o), 120)
+
+
+@app.tool()
+def ihs_modificar_simbolo(handle: str, area: Optional[float] = None,
+                          atributos: Optional[dict[str, str]] = None) -> dict:
+    """Cambia un símbolo IHS ya insertado sin borrarlo (conserva handle, punto y conexiones).
+    area: m2 que capta una coladera pluvial IHS_COLPL (entra al cálculo pluvial). atributos: {"TAG": "valor"}
+    de cualquier símbolo. Devuelve los atributos y, en coladeras, el área anterior y la nueva."""
+    if area is None and not atributos:
+        return {"ok": False, "error": "Indique area o atributos."}
+    return _ejecutar(_f_modificar_simbolo(handle, area, atributos))
+
+
+@app.tool()
+def ihs_areas_tributarias(capa: str = "IP-AREA-TRIB", aplicar: bool = False,
+                          intensidad: Optional[float] = None, c: Optional[float] = None) -> dict:
+    """Áreas tributarias de las coladeras pluviales: una polilínea cerrada por coladera en la capa (IP-AREA-TRIB),
+    con la IHS_COLPL dentro (por su punto de inserción). Dice qué coladeras hay en cada polígono y su área, y
+    avisa de polígonos sin coladera o con varias (no se asignan: dividirlos) y de coladeras fuera de todo polígono
+    o en dos. aplicar=False solo informa (revisar primero); aplicar=True guarda el área en cada coladera.
+    intensidad (mm/h) y c (0.95 por omisión): agrega q_lps = c·I·A/3600 por coladera."""
+    o = opciones(capa=capa or "IP-AREA-TRIB", aplicar="T" if aplicar else None, intensidad=intensidad, c=c)
+    return _ejecutar(forma("ihs:api-areas-trib", o), 120)
 
 
 @app.tool()

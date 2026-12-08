@@ -18,7 +18,7 @@
 ;;;  Nada de este archivo usa el modelador 3D (sin sólidos, regiones ni superficies).
 ;;; ===========================================================================
 
-(setq *ihs-api-ver* "1.6")
+(setq *ihs-api-ver* "1.7")
 (setq *ihs-api* nil)
 (setq *ihs-api-opts* nil)
 (setq *ihs-api-avisos* nil)
@@ -30,7 +30,8 @@
 (setq *ihs-api-funcs*
   '(ihs:api-version ihs:api-catalogo ihs:api-info ihs:api-config ihs:api-tub ihs:api-mueble
     ihs:api-simb ihs:api-reg ihs:api-borrar ihs:api-mover-tub ihs:api-geom ihs:api-rotulo ihs:api-rotulos
-    ihs:api-borrar-rotulo ihs:api-equipos ihs:api-equipo ihs:api-quitar ihs:api-calcular ihs:api-lote))
+    ihs:api-borrar-rotulo ihs:api-equipos ihs:api-equipo ihs:api-quitar ihs:api-calcular ihs:api-lote
+    ihs:api-polis ihs:api-simb-mod ihs:api-areas-trib))
 
 ;;; ---------------------------------------------------------------------------
 ;;;  Utilerías
@@ -878,6 +879,215 @@
   (ihs:api-obj (list (cons "etiquetas" n) (cons "flechas" m))))
 
 ;;; ---------------------------------------------------------------------------
+;;;  POLILÍNEAS DEL DIBUJO (solo lectura): áreas tributarias, zonas, paños
+;;;  (ihs:api-polis opts)
+;;;   opts: capas (comodín, "*" por omisión), p1 p2 (ventana, opcional), cerradas (T por omisión: solo
+;;;         cerradas), vertices (T por omisión), max (500)
+;;;  Solo LWPOLYLINE y POLYLINE 2D del espacio modelo del dibujo (no dentro de xrefs ni bloques) y no las
+;;;  tuberías IHS. Área con vlax-curve (arcos incluidos), sin el modelador 3D.
+;;;  Vértices [x y bulge] en el SCU universal (polilíneas con normal 0,0,1).
+;;; ---------------------------------------------------------------------------
+;; ((x y bulge) ...) de una LWPOLYLINE o POLYLINE 2D
+(defun ihs:api-poli-vs (e / ed r v)
+  (setq ed (entget e))
+  (if (= (cdr (assoc 0 ed)) "LWPOLYLINE")
+    (foreach x ed
+      (cond ((= (car x) 10) (setq r (cons (list (cadr x) (caddr x) 0.0) r)))
+            ((and (= (car x) 42) r) (setq r (cons (list (car (car r)) (cadr (car r)) (cdr x)) (cdr r))))))
+    (progn
+      (setq v (entnext e))
+      (while (and v (= (cdr (assoc 0 (setq ed (entget v)))) "VERTEX"))
+        (if (= 0 (logand 16 (cdr (assoc 70 ed))))      ; sin los vértices de control de spline
+          (setq r (cons (list (cadr (assoc 10 ed)) (caddr (assoc 10 ed)) (cond ((cdr (assoc 42 ed))) (0.0))) r)))
+        (setq v (entnext v)))))
+  (reverse r))
+;; ¿cerrada? por la marca o porque el último vértice cae en el primero
+(defun ihs:api-poli-cerrada (e vs)
+  (or (= 1 (logand 1 (cdr (assoc 70 (entget e)))))
+      (and (> (length vs) 2)
+           (equal (list (car (car vs)) (cadr (car vs))) (list (car (last vs)) (cadr (last vs))) 1e-6))))
+;; contorno como lista de puntos (x y), con cada arco partido en 8 tramos
+(defun ihs:api-poli-pts (e vs cer / n i k r p)
+  (setq n (length vs) i 0)
+  (foreach v vs
+    (setq r (cons (list (car v) (cadr v)) r))
+    (if (and (/= (caddr v) 0.0) (or (< (1+ i) n) cer))
+      (progn
+        (setq k 1)
+        (repeat 7
+          (if (setq p (vlax-curve-getPointAtParam e (+ i (/ k 8.0))))
+            (setq r (cons (list (car p) (cadr p)) r)))
+          (setq k (1+ k)))))
+    (setq i (1+ i)))
+  (reverse r))
+;; punto dentro de un contorno (rayo horizontal); en la orilla puede quedar de cualquier lado
+(defun ihs:api-dentro (p pts / x y c b)
+  (setq x (car p) y (cadr p) b (last pts))
+  (foreach a pts
+    (if (and (/= (if (> (cadr a) y) 1 0) (if (> (cadr b) y) 1 0))
+             (< x (+ (car a) (/ (* (- (car b) (car a)) (- y (cadr a))) (- (cadr b) (cadr a))))))
+      (setq c (not c)))
+    (setq b a))
+  c)
+;; centroide del contorno (fórmula del área de Gauss); si el área es nula, promedio de los puntos
+(defun ihs:api-centro (pts / a cx cy b k)
+  (setq a 0.0 cx 0.0 cy 0.0 b (last pts))
+  (foreach p pts
+    (setq k (- (* (car b) (cadr p)) (* (car p) (cadr b)))
+          a (+ a k) cx (+ cx (* (+ (car b) (car p)) k)) cy (+ cy (* (+ (cadr b) (cadr p)) k)) b p))
+  (if (> (abs a) 1e-12)
+    (list (/ cx (* 3.0 a)) (/ cy (* 3.0 a)))
+    (list (/ (apply '+ (mapcar 'car pts)) (length pts)) (/ (apply '+ (mapcar 'cadr pts)) (length pts)))))
+;; datos de una polilínea: (e capa cerrada area_m2 perimetro_m contorno vertices caja)
+(defun ihs:api-poli-dat (e / vs cer pts u)
+  (setq vs (ihs:api-poli-vs e) cer (ihs:api-poli-cerrada e vs) u (ihs:u))
+  (setq pts (ihs:api-poli-pts e vs cer))
+  (list e (cdr (assoc 8 (entget e))) cer
+        (if (and cer (> (length vs) 2)) (/ (abs (vlax-curve-getArea e)) (* u u)))
+        (/ (vlax-curve-getDistAtParam e (vlax-curve-getEndParam e)) u)
+        pts vs
+        (list (apply 'min (mapcar 'car pts)) (apply 'min (mapcar 'cadr pts))
+              (apply 'max (mapcar 'car pts)) (apply 'max (mapcar 'cadr pts)))))
+;; polilíneas que cumplen el filtro: lista de ihs:api-poli-dat
+(defun ihs:api-poli-lista (capas w solo-cer mx / ss i e ed d r n)
+  (setq n 0)
+  (if (setq ss (ssget "_X" (list '(0 . "LWPOLYLINE,POLYLINE") '(410 . "Model") (cons 8 capas))))
+    (repeat (setq i (sslength ss))
+      (setq e (ssname ss (setq i (1- i))) ed (entget e))
+      (if (and (< n mx) (not (ihs:getdata e))                       ; las tuberías IHS no cuentan
+               (= 0 (logand (+ 8 16 64) (cdr (assoc 70 ed)))))      ; ni 3D, mallas ni caras
+        (progn
+          (setq d (ihs:api-poli-dat e))
+          (if (and (or (not solo-cer) (nth 2 d))
+                   (or (not w) (and (<= (car (nth 7 d)) (caddr w)) (>= (caddr (nth 7 d)) (car w))
+                                    (<= (cadr (nth 7 d)) (cadddr w)) (>= (cadddr (nth 7 d)) (cadr w)))))
+            (setq r (cons d r) n (1+ n)))))))
+  r)
+(defun ihs:api-polis (opts / p1 p2 w l vs)
+  (setq p1 (ihs:api-get opts "p1" nil) p2 (ihs:api-get opts "p2" nil)
+        vs (ihs:api-sino (ihs:api-get opts "vertices" T)))
+  (if (and p1 p2)
+    (setq p1 (ihs:api-pt p1) p2 (ihs:api-pt p2)
+          w (list (min (car p1) (car p2)) (min (cadr p1) (cadr p2)) (max (car p1) (car p2)) (max (cadr p1) (cadr p2)))))
+  (setq l (ihs:api-poli-lista (ihs:api-txt (ihs:api-get opts "capas" "*")) w
+                              (ihs:api-sino (ihs:api-get opts "cerradas" T))
+                              (fix (ihs:api-num (ihs:api-get opts "max" nil) 500.0))))
+  (if (not l) (ihs:api-aviso "No hay polilíneas que cumplan el filtro (capa, ventana, cerradas)."))
+  (if l
+    (mapcar '(lambda (d)
+               (ihs:api-obj
+                 (append
+                   (list (cons "handle" (ihs:handle (nth 0 d))) (cons "capa" (nth 1 d))
+                         (cons "cerrada" (if (nth 2 d) T 'FALSE))
+                         (cons "area_m2" (if (nth 3 d) (ihs:api-r (nth 3 d))))
+                         (cons "perimetro_m" (ihs:api-r (nth 4 d)))
+                         (cons "centro" (ihs:api-ptj (ihs:api-centro (nth 5 d))))
+                         (cons "caja" (list (ihs:api-ptj (nth 7 d)) (ihs:api-ptj (cddr (nth 7 d))))))
+                   (if vs (list (cons "vertices" (mapcar '(lambda (v) (list (ihs:api-r (car v)) (ihs:api-r (cadr v))
+                                                                            (ihs:api-r (caddr v))))
+                                                         (nth 6 d))))))))
+            (reverse l))
+    'VACIO))
+
+;;; ---------------------------------------------------------------------------
+;;;  MODIFICAR UN SÍMBOLO IHS YA INSERTADO (conserva handle, punto y conexiones)
+;;;  (ihs:api-simb-mod handle opts)
+;;;   opts: area (m2, solo IHS_COLPL), atts (("TAG" . "valor") ...)
+;;; ---------------------------------------------------------------------------
+(defun ihs:api-simb-mod (h opts / e nm a ua ant)
+  (setq e (ihs:api-ent h) nm (if (= (cdr (assoc 0 (entget e))) "INSERT") (ihs:blk-ihs e)))
+  (if (not (and nm (wcmatch (strcase nm) "IHS_*") (ihs:simb nm)))
+    (ihs:api-falla (strcat "El handle " (ihs:api-txt h) " no es un símbolo IHS.")))
+  (setq a (ihs:api-get opts "area" nil) ua (ihs:api-get opts "atts" nil) ant (ihs:area-get e))
+  (if (not (or a ua)) (ihs:api-falla "Indique «area» o «atts»."))
+  (ihs:capa-desbloquear (cdr (assoc 8 (entget e))))
+  (if ua
+    (progn
+      (setq ua (mapcar '(lambda (x) (cons (strcase (ihs:api-txt (car x))) (ihs:api-txt (cdr x)))) ua))
+      (foreach x ua
+        (if (not (assoc (car x) (ihs:getatts e)))
+          (ihs:api-aviso (strcat nm " no tiene el atributo " (car x) "."))))
+      (ihs:setatts e ua)))
+  (if a
+    (cond ((/= nm "IHS_COLPL") (ihs:api-falla "«area» solo aplica a la coladera pluvial IHS_COLPL."))
+          ((<= (setq a (ihs:api-num a 0.0)) 0.0) (ihs:api-falla "«area» debe ser mayor que cero (m2)."))
+          (T (ihs:area-put e a))))
+  (ihs:api-obj
+    (append (list (cons "handle" (ihs:handle e)) (cons "nombre" nm)
+                  (cons "atributos" (ihs:api-obj (ihs:getatts e))))
+            (if (= nm "IHS_COLPL")
+              (list (cons "area_anterior_m2" (if ant (ihs:api-r ant)))
+                    (cons "area_m2" (if (ihs:area-get e) (ihs:api-r (ihs:area-get e)))))))))
+
+;;; ---------------------------------------------------------------------------
+;;;  ÁREAS TRIBUTARIAS DE COLADERAS PLUVIALES
+;;;  (ihs:api-areas-trib opts)
+;;;   Una polilínea cerrada por coladera en la capa «capa» (IP-AREA-TRIB), con la IHS_COLPL dentro
+;;;   (por su punto de inserción). A cada coladera le toca el área del polígono que la contiene.
+;;;   No se asigna si el polígono tiene 0 o varias coladeras, ni si la coladera cae en dos polígonos.
+;;;   opts: capa ("IP-AREA-TRIB"), aplicar (T escribe las áreas; por omisión solo informa),
+;;;         intensidad (mm/h) y c (0.95): con intensidad se agrega Q = c·I·A/3600 en l/s
+;;; ---------------------------------------------------------------------------
+(defun ihs:api-areas-trib (opts / capa apl inten cc polis cols ss i e pr pc r1 r2 n x a ant)
+  (setq capa (ihs:api-txt (ihs:api-get opts "capa" "IP-AREA-TRIB"))
+        apl (ihs:api-sino (ihs:api-get opts "aplicar" nil))
+        inten (ihs:api-num (ihs:api-get opts "intensidad" nil) nil)
+        cc (ihs:api-num (ihs:api-get opts "c" nil) 0.95)
+        n 0)
+  (setq polis (reverse (ihs:api-poli-lista capa nil T 100000)))
+  (if (not polis)
+    (ihs:api-falla (strcat "No hay polilíneas cerradas en la capa «" capa "» del espacio modelo.")))
+  ;; coladeras: (e punto)
+  (if (setq ss (ssget "_X" '((0 . "INSERT") (410 . "Model"))))
+    (repeat (setq i (sslength ss))
+      (setq e (ssname ss (setq i (1- i))))
+      (if (= (ihs:blk-ihs e) "IHS_COLPL")
+        (setq cols (cons (list e (cdr (assoc 10 (entget e)))) cols)))))
+  (if (not cols) (ihs:api-falla "No hay coladeras pluviales IHS_COLPL en el dibujo."))
+  ;; qué coladeras hay en cada polígono
+  (setq pc (mapcar '(lambda (d) (cons d (vl-remove-if-not '(lambda (c) (ihs:api-dentro (cadr c) (nth 5 d))) cols)))
+                   polis))
+  ;; polígonos
+  (foreach x pc
+    (setq r1 (cons (ihs:api-obj
+                     (list (cons "handle" (ihs:handle (nth 0 (car x)))) (cons "area_m2" (ihs:api-r (nth 3 (car x))))
+                           (cons "centro" (ihs:api-ptj (ihs:api-centro (nth 5 (car x)))))
+                           (cons "coladeras" (if (cdr x) (mapcar '(lambda (c) (ihs:handle (car c))) (cdr x)) 'VACIO))
+                           (cons "estado" (cond ((not (cdr x)) "sin coladera")
+                                                ((cddr x) "varias coladeras: divida el polígono")
+                                                ("ok")))))
+                   r1))
+    (cond ((not (cdr x))
+           (ihs:api-aviso (strcat "Polígono " (ihs:handle (nth 0 (car x))) " (" (rtos (nth 3 (car x)) 2 2)
+                                  " m2) sin coladera dentro.")))
+          ((cddr x)
+           (ihs:api-aviso (strcat "Polígono " (ihs:handle (nth 0 (car x))) " con " (itoa (length (cdr x)))
+                                  " coladeras: no se asigna, divídalo.")))))
+  ;; coladeras
+  (foreach c cols
+    (setq pr (vl-remove-if-not '(lambda (x) (member c (cdr x))) pc)
+          a (if (and (= (length pr) 1) (= (length (cdar pr)) 1)) (nth 3 (car (car pr))))
+          ant (ihs:area-get (car c)))
+    (if (and a apl) (progn (ihs:capa-desbloquear (cdr (assoc 8 (entget (car c))))) (ihs:area-put (car c) a) (setq n (1+ n))))
+    (cond ((not pr) (ihs:api-aviso (strcat "Coladera " (ihs:handle (car c)) " fuera de todo polígono.")))
+          ((cdr pr) (ihs:api-aviso (strcat "Coladera " (ihs:handle (car c)) " dentro de " (itoa (length pr))
+                                           " polígonos encimados: no se asigna."))))
+    (setq r2 (cons (ihs:api-obj
+                     (append
+                       (list (cons "handle" (ihs:handle (car c))) (cons "pt" (ihs:api-ptj (cadr c)))
+                             (cons "poligonos" (if pr (mapcar '(lambda (x) (ihs:handle (nth 0 (car x)))) pr) 'VACIO))
+                             (cons "area_anterior_m2" (if ant (ihs:api-r ant)))
+                             (cons "area_tributaria_m2" (if a (ihs:api-r a)))
+                             (cons "asignada" (if (and a apl) T 'FALSE)))
+                       (if (and a inten) (list (cons "q_lps" (ihs:api-r (/ (* cc inten a) 3600.0)))))))
+                   r2)))
+  (ihs:api-obj
+    (append
+      (list (cons "capa" capa) (cons "poligonos" (reverse r1)) (cons "coladeras" (reverse r2))
+            (cons "asignadas" n) (cons "aplicar" (if apl T 'FALSE)))
+      (if inten (list (cons "intensidad_mm_h" inten) (cons "c" cc))))))
+
+;;; ---------------------------------------------------------------------------
 ;;;  INFO: lo que hay de IHS en el espacio modelo
 ;;;  opts: puntos (T = vértices de cada tubería), sistema ("AF"...) para filtrar
 ;;; ---------------------------------------------------------------------------
@@ -918,9 +1128,11 @@
                                              (cons "equipo" (ihs:eq-get e)) (cons "pt" (ihs:api-ptj (cdr (assoc 10 ed))))))
                           sals)))
         ((and nm (wcmatch (strcase nm) "IHS_*") (ihs:simb nm))
-         (setq sims (cons (ihs:api-obj (list (cons "handle" (ihs:handle e)) (cons "nombre" nm)
+         (setq sims (cons (ihs:api-obj (append (list (cons "handle" (ihs:handle e)) (cons "nombre" nm)
                                              (cons "pt" (ihs:api-ptj (cdr (assoc 10 ed))))
-                                             (cons "atributos" (ihs:api-obj (ihs:getatts e)))))
+                                             (cons "atributos" (ihs:api-obj (ihs:getatts e))))
+                                       (if (= nm "IHS_COLPL")   ; área que capta (nil = sin capturar)
+                                         (list (cons "area_m2" (if (setq x (ihs:area-get e)) (ihs:api-r x)))))))
                           sims))))))
   (ihs:api-obj (list (cons "tuberias" tubs) (cons "salidas" sals) (cons "simbolos" sims) (cons "registros" regs)
                      (cons "niveles" (length (ihs:niveles))))))

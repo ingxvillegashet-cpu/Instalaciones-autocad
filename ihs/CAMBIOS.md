@@ -2,6 +2,16 @@
 
 El número de versión aparece al cargar la aplicación ("IHS v2.2.0 cargado") y en el menú principal (comando IHS).
 
+## v2.2.1 – 8 dic 2026
+
+**Áreas tributarias de coladeras pluviales desde el MCP** (solo la API, API 1.7; motor sin cambios)
+
+- `ihs:api-polis`: lee polilíneas cerradas del dibujo por capa, con su área en m² (arcos incluidos), perímetro, centroide y vértices.
+- `ihs:api-simb-mod`: cambia el área de una coladera pluvial (IHS_COLPL) o los atributos de cualquier símbolo ya insertado, sin borrarlo.
+- `ihs:api-areas-trib`: con una polilínea cerrada por coladera en la capa **IP-AREA-TRIB**, asigna a cada coladera el área del polígono que la contiene. Avisa de polígonos sin coladera o con varias, y de coladeras fuera de todo polígono o en dos (esas no se asignan). Primero solo informa; con `aplicar` escribe las áreas. Con `intensidad` agrega el gasto de cada coladera.
+- `ihs:api-info`: las coladeras pluviales traen el área que tienen guardada.
+- Con los comandos normales IHS se comporta igual. Nada usa el modelador 3D.
+
 ## v2.2.0 – 5 dic 2026
 
 **Isométrico automático, gas en grosor real y calentador con catálogo** (motor 2.7.0)
