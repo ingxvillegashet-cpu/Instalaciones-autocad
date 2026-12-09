@@ -36,6 +36,10 @@ Hecho para **AutoCAD 2027** y compatible desde AutoCAD 2017 (no funciona en LT).
 
 En XDATA (aplicación IEL): TIPO, BLK, W, POL, TAB, CTO, ZONA, NOMBRE, DESC, ETQ (texto de circuito ligado). Los tableros: NOMBRE, SIS, ALIM, DESC.
 
+## Desde Claude (MCP)
+
+IEL tiene una API sin diálogos (`src/80_api.lsp`, comando **IELAPI**) que usa el MCP de AutoCAD: con IEL cargado, Claude puede poner tableros, luminarias, apagadores y salidas, armar circuitos (IELDATOS), reconocer planos, sacar el resumen y la simbología. Herramientas `iel_*` en `mcp-autocad/README.md`.
+
 ## Siguientes etapas
 
 2. Armar circuitos seleccionando salidas, propuesta automática, numeración, balanceo de fases y cuadro de cargas como DU-01.

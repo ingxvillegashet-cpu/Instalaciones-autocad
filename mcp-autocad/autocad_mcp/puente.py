@@ -1,6 +1,6 @@
-"""Comunicación con AutoCAD: escribe la petición, manda IHSAPI por COM y lee la respuesta JSON.
+"""Comunicación con AutoCAD: escribe la petición, manda IHSAPI o IELAPI por COM y lee la respuesta JSON.
 
-Intercambio en %TEMP%\\ihs_api\\ (entrada.lsp -> salida.json), el mismo que usa el comando IHSAPI.
+Intercambio en %TEMP%\\ihs_api\\ (IHS) o %TEMP%\\iel_api\\ (IEL eléctrica): entrada.lsp -> salida.json.
 Nada de esto usa el modelador 3D.
 """
 from __future__ import annotations
@@ -13,7 +13,9 @@ import uuid
 from pathlib import Path
 from typing import Any, Callable
 
-CARPETA = Path(os.environ.get("TEMP") or tempfile.gettempdir()) / "ihs_api"
+TEMP = Path(os.environ.get("TEMP") or tempfile.gettempdir())
+CARPETA = TEMP / "ihs_api"          # IHS (comando IHSAPI)
+CARPETA_IEL = TEMP / "iel_api"      # IEL eléctrica (comando IELAPI)
 RPC_E_CALL_REJECTED = -2147418111
 
 
@@ -75,19 +77,21 @@ def enviar_comando(texto: str) -> None:
 
 
 def llamar(forma_lisp: str, espera_s: float = 90.0, enviar: Callable[[str], None] | None = None) -> dict:
-    """Ejecuta una forma de la API de IHS y devuelve el JSON de respuesta.
+    """Ejecuta una forma de la API de IHS (ihs:api-*) o de IEL (iel:api-*) y devuelve el JSON de respuesta.
 
-    enviar: para pruebas; por omisión manda IHSAPI a AutoCAD por COM.
+    enviar: para pruebas; por omisión manda IHSAPI / IELAPI a AutoCAD por COM.
     """
-    CARPETA.mkdir(parents=True, exist_ok=True)
-    fin, fout = CARPETA / "entrada.lsp", CARPETA / "salida.json"
+    iel = forma_lisp.lstrip("(").startswith("iel:api-")
+    carpeta, comando = (CARPETA_IEL, "IELAPI") if iel else (CARPETA, "IHSAPI")
+    carpeta.mkdir(parents=True, exist_ok=True)
+    fin, fout = carpeta / "entrada.lsp", carpeta / "salida.json"
     if fout.exists():
         fout.unlink()
     rid = uuid.uuid4().hex[:10]
-    tmp = CARPETA / "entrada.tmp"
+    tmp = carpeta / "entrada.tmp"
     tmp.write_text(f'("{rid}" {forma_lisp})', encoding="utf-8")
     os.replace(tmp, fin)
-    (enviar or enviar_comando)("IHSAPI\n")
+    (enviar or enviar_comando)(comando + "\n")
     t0 = time.time()
     while time.time() - t0 < espera_s:
         if fout.exists():
@@ -99,7 +103,8 @@ def llamar(forma_lisp: str, espera_s: float = 90.0, enviar: Callable[[str], None
             if r.get("id") in (rid, None):
                 return r
         time.sleep(0.15)
+    prog = "IEL" if iel else "IHS"
     raise ErrorAutoCAD(
-        "AutoCAD no respondió a IHSAPI. Revise que IHS esté cargado (escriba IHSAPI en AutoCAD) "
+        f"AutoCAD no respondió a {comando}. Revise que {prog} esté cargado (escriba {comando} en AutoCAD) "
         "y que no haya un cuadro de diálogo abierto."
     )
