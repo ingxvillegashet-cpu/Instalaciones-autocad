@@ -42,6 +42,8 @@ ELÉCTRICA (programa IEL, herramientas iel_*):
   Para cambiarla lee iel_canalizaciones_info y usa iel_modificar_canalizacion; no la borres y redibujes.
 - Limpieza de lo que no es IEL: iel_borrar_entidades, primero con contar=True.
 - El mismo tablero en otra planta: iel_tablero_ref (no lo dupliques con iel_tablero).
+- Cuadros de cargas, diagramas unifilares, tablas y detalles armados fuera: genera el DXF en la carpeta del
+  proyecto y mételo con autocad_insertar_archivo (queda explotado, con sus capas).
 - Minisplits: iel_salida tipo MINISPLIT (condensadora, va en la planta de azotea). Para llegar a otra planta:
   iel_tiro SUBE en la planta de abajo y BAJA en la de arriba, en el mismo punto relativo, y canalización al equipo.
 """
@@ -804,6 +806,20 @@ def iel_lote(operaciones: list[dict[str, Any]]) -> dict:
         except TypeError as e:
             return {"ok": False, "error": f"Operación {i + 1}: {e}"}
     return _ejecutar("(iel:api-lote (" + " ".join(formas) + "))", 30 + 10 * len(formas))
+
+
+@app.tool()
+def autocad_insertar_archivo(ruta: str, punto: Punto, escala: float = 1.0, angulo: Optional[float] = None,
+                             explotar: bool = True, capa: Optional[str] = None) -> dict:
+    """Inserta un DXF o DWG de la PC de XAVIER (ruta completa, p. ej. D:\\...\\cuadro.dxf) con su origen (0,0) en
+    punto (SCU universal). Lo explota (explotar=True): cada línea, texto y tabla conserva la capa que traía, y no
+    queda bloque. escala: factor (1 = las unidades del archivo son las del dibujo). capa: solo para lo que venga
+    en la capa 0. Devuelve objetos, capas y el contorno p1-p2. Para cuadros de cargas, unifilares y detalles
+    armados con scripts: guárdalos en la carpeta del proyecto y mételos con esto (se deshace con un solo U)."""
+    if not str(ruta).lower().endswith((".dxf", ".dwg")):
+        return {"ok": False, "error": "Solo archivos .dxf o .dwg."}
+    o = opciones(escala=float(escala), ang=angulo, explotar=None if explotar else "NO", capa=capa)
+    return _ejecutar(forma("iel:api-insertar-archivo", str(ruta), _pt(punto), o), 180)
 
 
 @app.tool()

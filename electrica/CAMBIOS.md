@@ -1,5 +1,9 @@
 # IEL – Registro de versiones
 
+## v0.6.0 – 9 dic 2026
+- `iel:api-insertar-archivo` (API 1.3): inserta un DXF o DWG en un punto, lo explota (cada objeto conserva su capa) y borra el bloque temporal. Para cuadros de cargas, unifilares y detalles armados con scripts. En el MCP: `autocad_insertar_archivo`.
+- **Todas las escalas de anotación** como en IHS: al abrir o dibujar se crean de una vez «IEL 1:1» a «IEL 1:1000» (1, 2, 5, 10, 15, 20, 25, 30, 40, 50, 75, 100, 125, 150, 200, 250, 300, 400, 500, 750, 1000) para escogerlas en cada ventana del layout. IELCONFIG ofrece de 1:5 a 1:1000.
+
 ## v0.5.2 – 9 dic 2026
 - Contactos, GFCI, 220 V, persianas, equipos, voz y datos, cajas, interruptor de seguridad, varilla y subidas/bajadas al mismo tamaño que luminarias y apagadores (círculo de 5 mm en el plano). Los ya dibujados cambian solos al abrir el dibujo.
 

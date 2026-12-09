@@ -270,3 +270,11 @@ def test_tiro():
                         '("sentido" . "SUBE") ("destino" . "A AZOTEA")')
     assert servidor.iel_tiro()["ok"] is False
     assert "tiro" in servidor._LOTE_IEL
+
+
+def test_insertar_archivo(monkeypatch):
+    capturado = {}
+    monkeypatch.setattr(servidor, "_ejecutar", lambda f, *a: capturado.setdefault("f", f) and {"ok": True})
+    assert servidor.autocad_insertar_archivo("D:\\x\\cuadro.pdf", [0, 0])["ok"] is False
+    servidor.autocad_insertar_archivo("D:\\Obra\\cuadro.dxf", [10, 5])
+    assert capturado["f"] == '(iel:api-insertar-archivo "D:\\\\Obra\\\\cuadro.dxf" (10.0 5.0) (("escala" . 1.0)))'
