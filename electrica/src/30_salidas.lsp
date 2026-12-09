@@ -128,15 +128,15 @@
 ;;;  IELSALIDA
 ;;; ---------------------------------------------------------------------------
 (setq *iel-tipos-salida* '("CONT" "CONTEB" "GFCI" "GFCIEXT" "CPISO" "CCUB" "CBLOSA" "C220" "PERS"
-                           "EQUIPO" "TVD" "VYD" "CAJA" "ISEG" "VARILLA"))
+                           "EQUIPO" "MINISPLIT" "TVD" "VYD" "CAJA" "ISEG" "VARILLA"))
 (defun iel:salida-loop (tp / k cat carga blk p ang e d desc pol msg go)
   (setq k (iel:tipo tp) cat (iel:cat (nth 2 k)))
   (setq blk (iel:bloque-disponible (nth 3 k) (nth 7 k)))
   (if (nth 4 cat)
     (progn
-      (if (= tp "EQUIPO")
+      (if (member tp '("EQUIPO" "MINISPLIT"))
         (progn
-          (setq desc (iel:pedir-txt "\nDescripción del equipo (MINISPLIT REC. 1, BOMBA...)" (iel:cfg "EQDESC" "EQUIPO")))
+          (setq desc (iel:pedir-txt "\nDescripción del equipo (MINISPLIT REC. 1, BOMBA...)" (iel:cfg "EQDESC" (if (= tp "MINISPLIT") "MINISPLIT" "EQUIPO"))))
           (iel:setcfg "EQDESC" desc)
           (initget 6)
           (setq pol (getint (strcat "\nPolos (1 = 127 V, 2 = 220 V, 3 = trifásico) <" (itoa (iel:cfg "EQPOL" 2)) ">: ")))
@@ -161,7 +161,7 @@
            (setq d (list (cons "TIPO" tp) (cons "BLK" blk)))
            (if (nth 4 cat)
              (setq d (append d (list (cons "W" (iel:num (car carga))) (cons "TAB" (cadr carga)) (cons "CTO" (caddr carga))
-                                     (cons "POL" (itoa (if (= tp "EQUIPO") pol (nth 6 k))))))))
+                                     (cons "POL" (itoa (if (member tp '("EQUIPO" "MINISPLIT")) pol (nth 6 k))))))))
            (if desc (setq d (append d (list (cons "DESC" desc)))))
            (iel:dat-put e d)
            (if (nth 4 cat) (iel:etq-actualizar e))))))))

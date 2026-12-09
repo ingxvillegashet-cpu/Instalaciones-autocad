@@ -262,3 +262,11 @@ def test_herramientas_canalizacion_publicadas():
 def test_canalizacion_diametro_auto():
     f = servidor._f_iel_canalizacion([[0, 0], [1, 0]], diametro="auto", cables="2-12, 1-12d")
     assert '("diametro" . "AUTO")' in f and '("cables" . "2-12, 1-12d")' in f
+
+
+def test_tiro():
+    f = servidor._f_iel_tiro([3, 4], "sube", "A AZOTEA", "TA.14-16", "4-12, 1-12d")
+    assert f.startswith('(iel:api-tiro (3.0 4.0) (("circuitos" . "TA.14-16") ("cables" . "4-12, 1-12d") '
+                        '("sentido" . "SUBE") ("destino" . "A AZOTEA")')
+    assert servidor.iel_tiro()["ok"] is False
+    assert "tiro" in servidor._LOTE_IEL

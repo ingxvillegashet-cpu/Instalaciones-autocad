@@ -6,7 +6,7 @@
 ;;;  Hermano de IHS: misma estructura (núcleo, datos, símbolos, interfaz) con prefijo iel:
 ;;; ===========================================================================
 (vl-load-com)
-(setq *iel-ver* "0.4.0")
+(setq *iel-ver* "0.5.0")
 (setq *iel-acad* (vlax-get-acad-object))
 (defun iel:doc () (vla-get-activedocument *iel-acad*))
 (defun iel:space () (vla-get-block (vla-get-activelayout (iel:doc))))
@@ -216,6 +216,7 @@
     ("CANL"  "IE-CANLZ-LOSA"      150 "Continuous" -3 "Canalización por losa"              (0 120 230))
     ("CANP"  "IE-CANLZ-PISO"      150 "DASHED"     -3 "Canalización por piso"              (0 120 230))
     ("CANT"  "IE-CANLZ-TEXT"      7   "Continuous" -3 "Circuitos y cables de canalizaciones" nil)
+    ("CANS"  "IE-CANLZ-SIMB"      150 "Continuous" -3 "Tubería que sube o baja entre plantas" (0 120 230))
     ("TABLA" "IE-TABLAS"          7   "Continuous" 18 "Simbología, cuadros y cédulas"      nil)
     ("REV"   "IE-REVISAR"         1   "Continuous" -3 "Avisos del programa (no se imprime)" (230 0 0))))
 (setq *iel-capas-noplot* '("IE-REVISAR"))
@@ -229,7 +230,8 @@
     ("VYD" "Voz, datos y TV"      "VYD" nil    nil)
     ("CAJ" "Cajas"                "CAJ" nil    nil)
     ("TIE" "Tierras"              "TIE" nil    nil)
-    ("TAB" "Tableros"             "TAB" nil    nil)))
+    ("TAB" "Tableros"             "TAB" nil    nil)
+    ("CAN" "Canalizaciones"       "CANS" nil   nil)))
 (defun iel:cat (k) (assoc k *iel-cats*))
 
 ;;; Tipos de salida (no luminarias):
@@ -251,6 +253,9 @@
     ("CVENT"   "Control de ventilador"                    "APA" "CONTROL VENTILADOR" 1.0     0 0 "IEL_F_CVENT")
     ("FOTOC"   "Fotocelda"                                "APA" "FOTOCELDA"          1.2     0 0 "IEL_F_FOTOC")
     ("EQUIPO"  "Salida para equipo (fuerza)"              "FZA" "IEL_F_EQUIPO"       1.0  1000 1 "IEL_F_EQUIPO")
+    ("MINISPLIT" "Minisplit (unidad condensadora)"        "FZA" "IEL_F_MINISPLIT"    1.0  1100 2 "IEL_F_MINISPLIT")
+    ("SUBE"    "Tubería que sube"                         "CAN" "IEL_F_SUBE"         1.0     0 0 "IEL_F_SUBE")
+    ("BAJA"    "Tubería que baja"                         "CAN" "IEL_F_BAJA"         1.0     0 0 "IEL_F_BAJA")
     ("TVD"     "Salida TV y datos"                        "VYD" "TV Y DATOS"         1.0     0 0 "IEL_F_VYD")
     ("VYD"     "Salida voz y datos"                       "VYD" "VOZ Y DATOS"        0.5     0 0 "IEL_F_VYD")
     ("CAJA"    "Caja registro 4\"x4\""                    "CAJ" "CAJA 4X4"           1.0     0 0 "IEL_F_CAJA")
@@ -311,6 +316,7 @@
 
 ;;; Bloques de respaldo. Geometría en metros a escala 1:75 (como los bloques de Xavier).
 ;;; Primitivas: (L x1 y1 x2 y2) (C x y r) (A x y r a1 a2) (P cerrado ((x y)...)) (T x y h txt) (D x y r) punto relleno
+;;;             (W x1 y1 x2 y2 ancho) punta de flecha: ancho en el primer punto, 0 en el segundo
 ;;; Atributos:  (TAG valor x y h)
 (setq *iel-respaldo*
   (list
@@ -330,6 +336,10 @@
    (list "IEL_F_FOTOC"  '((C 0 0 0.09) (L -0.06 -0.06 0.06 0.06) (L 0.03 0.08 0.1 0.15) (L 0.08 0.03 0.15 0.1)) nil)
    (list "IEL_F_LUM"    '((C 0 0 0.12) (L -0.085 -0.085 0.085 0.085) (L -0.085 0.085 0.085 -0.085))
          '(("NOMBRE" "" 0.16 0.12 0.08) ("ZONA" "" 0.16 -0.02 0.08) ("CTO" "" 0.16 -0.16 0.08)))
+   (list "IEL_F_MINISPLIT" '((P T ((-0.3 -0.2) (0.3 -0.2) (0.3 0.2) (-0.3 0.2))) (C 0.1 0 0.15)
+                             (L -0.006 -0.106 0.206 0.106) (L -0.006 0.106 0.206 -0.106) (T -0.17 0 0.1 "MS")) nil)
+   (list "IEL_F_SUBE"   '((C 0 0 0.08) (D 0 0 0.03) (L 0.057 0.057 0.25 0.25) (W 0.25 0.25 0.33 0.33 0.07)) nil)
+   (list "IEL_F_BAJA"   '((C 0 0 0.08) (D 0 0 0.03) (L 0.33 0.33 0.137 0.137) (W 0.137 0.137 0.057 0.057 0.07)) nil)
    (list "IEL_F_EQUIPO" '((P T ((-0.12 -0.12) (0.12 -0.12) (0.12 0.12) (-0.12 0.12))) (T 0 0 0.1 "E")) nil)
    (list "IEL_F_VYD"    '((C 0 0 0.1) (L -0.1 0 0.1 0) (T 0 0.05 0.06 "D")) nil)
    (list "IEL_F_CAJA"   '((P T ((-0.06 -0.06) (0.06 -0.06) (0.06 0.06) (-0.06 0.06))) (C 0 0 0.03)) nil)
@@ -350,6 +360,11 @@
      (entmake (append (list '(0 . "LWPOLYLINE") '(100 . "AcDbEntity") '(8 . "0") '(100 . "AcDbPolyline")
                             (cons 90 (length (nth 2 g))) (cons 70 (if (nth 1 g) 1 0)) '(43 . 0.0))
                       (mapcar '(lambda (p) (list 10 (float (car p)) (float (cadr p)))) (nth 2 g)))))
+    ((= k 'W)
+     (entmake (list '(0 . "LWPOLYLINE") '(100 . "AcDbEntity") '(8 . "0") '(100 . "AcDbPolyline")
+                    '(90 . 2) '(70 . 0)
+                    (list 10 (float (nth 1 g)) (float (nth 2 g))) (cons 40 (float (nth 5 g))) '(41 . 0.0)
+                    (list 10 (float (nth 3 g)) (float (nth 4 g))) '(40 . 0.0) '(41 . 0.0))))
     ((= k 'D)
      (entmake (list '(0 . "LWPOLYLINE") '(100 . "AcDbEntity") '(8 . "0") '(100 . "AcDbPolyline")
                     '(90 . 2) '(70 . 1) (cons 43 (float (nth 3 g)))
@@ -669,15 +684,15 @@
 ;;;  IELSALIDA
 ;;; ---------------------------------------------------------------------------
 (setq *iel-tipos-salida* '("CONT" "CONTEB" "GFCI" "GFCIEXT" "CPISO" "CCUB" "CBLOSA" "C220" "PERS"
-                           "EQUIPO" "TVD" "VYD" "CAJA" "ISEG" "VARILLA"))
+                           "EQUIPO" "MINISPLIT" "TVD" "VYD" "CAJA" "ISEG" "VARILLA"))
 (defun iel:salida-loop (tp / k cat carga blk p ang e d desc pol msg go)
   (setq k (iel:tipo tp) cat (iel:cat (nth 2 k)))
   (setq blk (iel:bloque-disponible (nth 3 k) (nth 7 k)))
   (if (nth 4 cat)
     (progn
-      (if (= tp "EQUIPO")
+      (if (member tp '("EQUIPO" "MINISPLIT"))
         (progn
-          (setq desc (iel:pedir-txt "\nDescripción del equipo (MINISPLIT REC. 1, BOMBA...)" (iel:cfg "EQDESC" "EQUIPO")))
+          (setq desc (iel:pedir-txt "\nDescripción del equipo (MINISPLIT REC. 1, BOMBA...)" (iel:cfg "EQDESC" (if (= tp "MINISPLIT") "MINISPLIT" "EQUIPO"))))
           (iel:setcfg "EQDESC" desc)
           (initget 6)
           (setq pol (getint (strcat "\nPolos (1 = 127 V, 2 = 220 V, 3 = trifásico) <" (itoa (iel:cfg "EQPOL" 2)) ">: ")))
@@ -702,7 +717,7 @@
            (setq d (list (cons "TIPO" tp) (cons "BLK" blk)))
            (if (nth 4 cat)
              (setq d (append d (list (cons "W" (iel:num (car carga))) (cons "TAB" (cadr carga)) (cons "CTO" (caddr carga))
-                                     (cons "POL" (itoa (if (= tp "EQUIPO") pol (nth 6 k))))))))
+                                     (cons "POL" (itoa (if (member tp '("EQUIPO" "MINISPLIT")) pol (nth 6 k))))))))
            (if desc (setq d (append d (list (cons "DESC" desc)))))
            (iel:dat-put e d)
            (if (nth 4 cat) (iel:etq-actualizar e))))))))
@@ -1026,7 +1041,7 @@
 (defun iel:desc-salida (d / tp)
   (setq tp (iel:dat-v d "TIPO" ""))
   (cond ((= tp "LUM") (strcat "Luminaria " (iel:dat-v d "NOMBRE" (iel:dat-v d "BLK" ""))))
-        ((and (= tp "EQUIPO") (iel:dat-v d "DESC" nil)) (iel:dat-v d "DESC" ""))
+        ((and (member tp '("EQUIPO" "MINISPLIT")) (iel:dat-v d "DESC" nil)) (iel:dat-v d "DESC" ""))
         ((iel:tipo tp) (nth 1 (iel:tipo tp)))
         (T tp)))
 (defun iel:num-cto (s) (if (wcmatch s "#*") (atoi s) 9999))
@@ -1099,10 +1114,10 @@
 ;; cuadro de simbología del plano pl ("Alumbrado" "Contactos" "Fuerza" o nil = todo) con esquina superior
 ;; izquierda en p (WCS); con p nil lo pide. Devuelve el número de renglones, o nil si no hay símbolos.
 (defun iel:simbologia (pl p / cats k filas key x fe rh lay x0 y e ref)
-  (setq cats (cond ((= pl "Alumbrado") '("LUM" "APA" "CAJ" "TAB"))
-                   ((= pl "Contactos") '("CON" "VYD" "CAJ" "TAB"))
-                   ((= pl "Fuerza") '("FZA" "TAB" "TIE"))
-                   (T '("LUM" "APA" "CON" "FZA" "VYD" "CAJ" "TIE" "TAB"))))
+  (setq cats (cond ((= pl "Alumbrado") '("LUM" "APA" "CAJ" "TAB" "CAN"))
+                   ((= pl "Contactos") '("CON" "VYD" "CAJ" "TAB" "CAN"))
+                   ((= pl "Fuerza") '("FZA" "TAB" "TIE" "CAN"))
+                   (T '("LUM" "APA" "CON" "FZA" "VYD" "CAJ" "TIE" "TAB" "CAN"))))
   ;; filas: ((categoría clave descripción bloque escala cantidad) ...)
   (foreach s (iel:salidas)
     (setq x (cadr s) k (iel:cat-de x))
@@ -1848,7 +1863,7 @@
 (defun c:IELAYUDA ()
   (textscr)
   (foreach l
-    '("IEL v0.4 - Instalaciones eléctricas en baja tensión"
+    '("IEL v0.5 - Instalaciones eléctricas en baja tensión"
       ""
       " IELCONFIG      Escala, unidades, altura de texto, sistema y tensiones, datos del proyecto."
       " IELCAPAS       Crea las capas IE- y los estilos de texto."
@@ -1898,7 +1913,7 @@
 ;;;  Nada de este archivo usa el modelador 3D.
 ;;; ===========================================================================
 
-(setq *iel-api-ver* "1.1")
+(setq *iel-api-ver* "1.2")
 (setq *iel-api* nil)
 (setq *iel-api-avisos* nil)
 (setq *iel-api-msg* nil)
@@ -1906,7 +1921,8 @@
   '(iel:api-version iel:api-catalogo iel:api-config iel:api-info iel:api-tablero iel:api-salida
     iel:api-lum iel:api-apag iel:api-datos iel:api-mover iel:api-borrar iel:api-reconocer
     iel:api-resumen iel:api-etiquetas iel:api-simbologia iel:api-lote
-    iel:api-canal iel:api-canales iel:api-mod-canal iel:api-borrar-ent iel:api-tablero-ref iel:api-centrar))
+    iel:api-canal iel:api-canales iel:api-mod-canal iel:api-borrar-ent iel:api-tablero-ref iel:api-centrar
+    iel:api-tiro iel:api-anotativo))
 
 ;;; ---------------------------------------------------------------------------
 ;;;  Utilerías
@@ -2157,7 +2173,8 @@
       (vl-remove nil
         (mapcar '(lambda (k / v) (if (setq v (iel:dat-v d (car k) nil)) (cons (cdr k) (if (= (car k) "W") (atof v) v))))
                 '(("W" . "w") ("POL" . "polos") ("TAB" . "tablero") ("CTO" . "circuito") ("ZONA" . "zona")
-                  ("NOMBRE" . "nombre") ("DESC" . "desc") ("SIS" . "sistema") ("ALIM" . "alimenta_de")))))))
+                  ("NOMBRE" . "nombre") ("DESC" . "desc") ("SIS" . "sistema") ("ALIM" . "alimenta_de")
+                  ("CTOS" . "circuitos") ("CAB" . "cables") ("D" . "diametro") ("DEST" . "destino")))))))
 
 ;; dentro de la ventana opcional (p1 p2)
 (defun iel:api-en-ventana (e p1 p2 / p)
@@ -2251,7 +2268,7 @@
                   (fix (iel:api-num (iel:api-get opts "polos" nil) (nth 6 k)))))
       (setq d (append d (list (cons "W" (iel:num (car carga))) (cons "TAB" (cadr carga)) (cons "CTO" (caddr carga))
                               (cons "POL" (itoa pol)))))))
-  (setq desc (iel:api-txt (iel:api-get opts "desc" (if (= tp "EQUIPO") (iel:cfg "EQDESC" "EQUIPO") ""))))
+  (setq desc (iel:api-txt (iel:api-get opts "desc" (cond ((= tp "EQUIPO") (iel:cfg "EQDESC" "EQUIPO")) ((= tp "MINISPLIT") "MINISPLIT") (T "")))))
   (if (/= desc "") (setq d (append d (list (cons "DESC" desc)))))
   (iel:dat-put e d)
   (if (nth 4 cat) (iel:etq-actualizar e))
@@ -2606,3 +2623,68 @@
                (iel:api-obj (list (cons "bloque" (nth 0 r)) (cons "estado" (nth 1 r))
                                   (cons "desplazamiento" (iel:api-r (nth 2 r))) (cons "inserciones" (nth 3 r)))))
             bs)))
+
+;;; ---------------------------------------------------------------------------
+;;;  TUBERÍA QUE SUBE O BAJA ENTRE PLANTAS (API 1.2)
+;;; ---------------------------------------------------------------------------
+;; texto de la etiqueta del tiro: «SUBE A AZOTEA  TA.14-16  2-12, 1-12d  Ø16 mm»
+(defun iel:tiro-texto (d / tx)
+  (setq tx (iel:dat-v d "TXT" ""))
+  (if (/= tx "") tx
+    (iel:join (vl-remove "" (list (iel:trim (strcat (iel:dat-v d "TIPO" "") " " (iel:dat-v d "DEST" "")))
+                                  (iel:dat-v d "CTOS" "") (iel:dat-v d "CAB" "")
+                                  (strcat "%%c" (iel:dat-v d "D" "16") " mm")))
+              "  ")))
+(defun iel:tiro-etq (e / d t1 p o)
+  (setq d (iel:dat e))
+  (if (setq t1 (iel:etq-ent e)) (entdel t1))
+  (if (= (iel:dat-v d "ETQON" "1") "1")
+    (progn
+      (setq p (cdr (assoc 10 (entget e))))
+      (setq t1 (iel:txt (list (+ (car p) (* 0.4 (iel:fsimb))) (+ (cadr p) (* 0.3 (iel:fsimb))))
+                        (iel:txh) 0.0 (iel:tiro-texto d) (iel:capa-k "CANT") "BL"))
+      (iel:api-ligar-etq e t1))
+    (if t1 (iel:dat-set e '(("ETQ" . "")))))
+  e)
+
+;; (iel:api-tiro punto opts)  opts: sentido (SUBE|BAJA), destino («A AZOTEA», «DE PLANTA BAJA»), circuitos, cables,
+;;   diametro (o AUTO), ang, etiqueta, texto, handle (cambia uno ya puesto en vez de poner otro)
+(defun iel:api-tiro (p opts / h e d sen k blk d0)
+  (setq h (iel:api-get opts "handle" nil))
+  (if h
+    (progn
+      (setq e (iel:api-ent h) d0 (iel:dat e))
+      (if (not (member (iel:dat-v d0 "TIPO" "") '("SUBE" "BAJA"))) (iel:api-falla (strcat h ": no es una subida o bajada.")))
+      (if (and (iel:api-get opts "sentido" nil)
+               (/= (strcase (iel:api-txt (iel:api-get opts "sentido" nil))) (iel:dat-v d0 "TIPO" "")))
+        (iel:api-falla "Para cambiar de SUBE a BAJA bórrelo y póngalo otra vez.")))
+    (progn
+      (setq p (iel:api-pt p) sen (strcase (iel:api-txt (iel:api-get opts "sentido" "SUBE"))))
+      (if (not (member sen '("SUBE" "BAJA"))) (iel:api-falla "sentido debe ser SUBE o BAJA."))
+      (setq k (iel:tipo sen) blk (iel:bloque-disponible (nth 3 k) (nth 7 k)))
+      (if (not (setq e (iel:insertar blk p (iel:api-ang opts 0.0) (* (nth 4 k) (iel:fsimb)) (iel:capa-k "CANS") nil)))
+        (iel:api-falla (strcat "No se pudo insertar " blk ".")))
+      (setq d0 (list (cons "TIPO" sen) (cons "BLK" blk) (cons "D" (itoa (iel:cfg "CAND" 16))) (cons "ETQON" "1")))))
+  (setq d (iel:canal-datos opts d0))
+  (if (iel:api-get opts "destino" nil) (setq d (iel:dat-sub d "DEST" (strcase (iel:api-txt (iel:api-get opts "destino" nil))))))
+  (iel:dat-put e d)
+  (iel:tiro-etq e)
+  (iel:api-salida-obj e))
+
+;; (iel:api-anotativo opts)  opts: escala (agrega «IEL 1:n» a los textos anotativos) | desactivar T.
+;; Sin opciones: activa y convierte a anotativos los textos IEL ya dibujados.
+(defun iel:api-anotativo (opts / s nm)
+  (cond
+    ((iel:api-sino (iel:api-get opts "desactivar" nil))
+     (iel:setcfg "ANOT" nil)
+     (iel:api-obj (list (cons "anotativo" 'FALSE))))
+    ((setq s (iel:api-get opts "escala" nil))
+     (if (not (setq nm (iel:escala-crear (iel:api-num s 0.0)))) (iel:api-falla "No se pudo crear esa escala."))
+     (iel:api-obj (list (cons "escala" nm) (cons "textos" (iel:anot-agregar-escala nm)))))
+    (T
+     (iel:setcfg "ANOT" T)
+     (setq *iel-anot-listo* nil)
+     (if (not (iel:anot-preparar)) (iel:api-falla "No se pudo crear la escala de anotación."))
+     (setq s (iel:anot-convertir))
+     (vl-catch-all-apply 'setvar (list "ANNOALLVISIBLE" 0))
+     (iel:api-obj (list (cons "anotativo" T) (cons "escala" (iel:esc-nombre (iel:esc))) (cons "convertidos" s))))))
