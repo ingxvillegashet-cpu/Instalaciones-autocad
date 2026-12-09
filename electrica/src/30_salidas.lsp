@@ -43,7 +43,7 @@
     (t1
      (setq ed (entget t1))
      (setq ed (subst (cons 1 s) (assoc 1 ed) ed))
-     (if (assoc 40 ed) (setq ed (subst (cons 40 (iel:txh)) (assoc 40 ed) ed)))
+     (if (and (assoc 40 ed) (not (iel:es-anot t1))) (setq ed (subst (cons 40 (iel:txh)) (assoc 40 ed) ed)))
      (entmod ed))
     (T
      (setq o (vlax-ename->vla-object e))

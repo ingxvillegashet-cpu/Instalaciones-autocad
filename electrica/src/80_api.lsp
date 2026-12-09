@@ -236,23 +236,23 @@
       (cons "categorias" (mapcar '(lambda (c) (iel:api-obj (list (cons "clave" (nth 0 c)) (cons "nombre" (nth 1 c))
                                                                 (cons "capa" (nth 1 (assoc (nth 2 c) *iel-capas*))))))
                                  *iel-cats*))
-      (cons "config" '("ESC" "UNI" "TXH" "FSIMB" "SEPCTO" "RGB" "SISTEMA" "VFF" "VFN" "PROY" "UBIC" "PROP" "DISENO" "TABACT")))))
+      (cons "config" '("ESC" "UNI" "TXH" "FSIMB" "SEPCTO" "RGB" "SISTEMA" "VFF" "VFN" "PROY" "UBIC" "PROP" "DISENO" "TABACT" "ANOT")))))
 
 ;; (iel:api-config (("ESC" . 75) ("TXH" . 2.0) ...)) -> valores anteriores
-(defun iel:api-config (al / ant k v h0)
-  (setq h0 (list (iel:cfg "TXH" 2.0) (iel:esc) (iel:cfg "UNI" "m")))
+(defun iel:api-config (al / ant k v h0 fs0)
+  (setq h0 (list (iel:cfg "TXH" 2.0) (iel:esc) (iel:cfg "UNI" "m")) fs0 (iel:fsimb))
   (foreach p al
     (if (and (listp p) (= (type (car p)) 'STR))
       (progn
         (setq k (strcase (car p)) v (cdr p))
         (if (not (member k '("ESC" "UNI" "TXH" "FSIMB" "SEPCTO" "RGB" "SISTEMA" "VFF" "VFN"
-                             "PROY" "UBIC" "PROP" "DISENO" "TABACT")))
+                             "PROY" "UBIC" "PROP" "DISENO" "TABACT" "ANOT")))
           (iel:api-falla (strcat "Dato de configuración «" k "» no existe. Vea iel:api-catalogo (config).")))
         (cond
           ((member k '("ESC" "TXH" "FSIMB" "VFF" "VFN")) (setq v (iel:api-num v nil))
            (if (not (and v (> v 0))) (iel:api-falla (strcat k " debe ser un número mayor que 0."))))
           ((= k "UNI") (setq v (if (= (strcase (iel:api-txt v)) "MM") "mm" "m")))
-          ((= k "RGB") (setq v (iel:api-sino v)))
+          ((member k '("RGB" "ANOT")) (setq v (iel:api-sino v)))
           ((= k "SISTEMA") (setq v (strcase (iel:api-txt v)))
            (if (not (assoc v *iel-sistemas*))
              (iel:api-falla (strcat "Sistema «" v "» no existe: " (iel:join (mapcar 'car *iel-sistemas*) " ")))))
@@ -262,7 +262,7 @@
         (iel:setcfg k v))))
   (iel:escala-vars)
   (if (not (equal h0 (list (iel:cfg "TXH" 2.0) (iel:esc) (iel:cfg "UNI" "m"))))
-    (iel:api-aviso (strcat (itoa (iel:etq-todas)) " etiqueta(s) de circuito ajustadas al nuevo tamaño.")))
+    (iel:api-aviso (iel:cambio-escala fs0)))
   (iel:api-obj (reverse ant)))
 
 ;; datos de una salida para el JSON
@@ -546,7 +546,7 @@
       (setq x (strcase (iel:api-txt v)))
       (if (not (member x '("LOSA" "PISO"))) (iel:api-falla "tipo debe ser LOSA o PISO."))
       (setq d (iel:dat-sub d "CAN" x))))
-  (if (setq v (iel:api-get opts "diametro" nil))
+  (if (and (setq v (iel:api-get opts "diametro" nil)) (not (and (= (type v) 'STR) (wcmatch (strcase v) "AUTO*"))))
     (progn
       (setq x (fix (+ 0.5 (iel:api-num v 0.0))))
       (if (not (member x *iel-diam-tubo*))
@@ -573,7 +573,29 @@
                                 (if (listp opts) opts nil)))
     (setq d (iel:dat-sub d "ETQON" (if (iel:api-sino (iel:api-get opts "etiqueta" nil)) "1" "0"))))
   (if (setq v (iel:api-get opts "texto" nil)) (setq d (iel:dat-sub d "TXT" (iel:api-txt v))))
+  ;; diámetro por llenado: automático si no se dio (y hay cables) o si se pidió AUTO; si se dio y no alcanza, aviso
+  (setq v (iel:api-get opts "diametro" nil))
+  (iel:canal-diam-auto d (or (and (= (type v) 'STR) (wcmatch (strcase v) "AUTO*"))
+                             (and (not v) (iel:api-get opts "cables" nil)))))
+;; revisa (y si auto, fija) el diámetro de d por el llenado de sus cables; devuelve d
+(defun iel:canal-diam-auto (d auto / cl ar dm)
+  (setq cl (iel:cables-lista (iel:dat-v d "CAB" "")))
+  (if (cadr cl) (iel:api-aviso (strcat "No se entendieron estos cables (use «2-12, 1-12d»): " (iel:join (cadr cl) ", "))))
+  (if (car cl)
+    (progn
+      (setq ar (iel:cables-area (car cl)) dm (iel:diam-min (car ar) (cadr ar)))
+      (cond
+        ((not dm) (iel:api-aviso (strcat "Los cables (" (rtos (car ar) 2 1) " mm²) no caben ni en tubo de 53 mm: divida la ruta."))
+                  (if auto (setq d (iel:dat-sub d "D" "53"))))
+        (auto (setq d (iel:dat-sub d "D" (itoa dm))))
+        ((< (atoi (iel:dat-v d "D" "0")) dm)
+         (iel:api-aviso (strcat "Con esos cables el tubo debe ser de " (itoa dm) " mm como mínimo (llenado NOM)."))))))
   d)
+;; % de llenado del tubo con sus cables (nil si no hay cables legibles)
+(defun iel:canal-llenado (d / cl ar t1)
+  (setq cl (car (iel:cables-lista (iel:dat-v d "CAB" ""))))
+  (if (and cl (setq t1 (assoc (atoi (iel:dat-v d "D" "0")) *iel-area-tubo*)))
+    (progn (setq ar (iel:cables-area cl)) (iel:api-r (* 100.0 (/ (car ar) (cdr t1)))))))
 
 ;; datos de una canalización para el JSON
 (defun iel:canal-obj (e / d vs)
@@ -586,7 +608,8 @@
           (cons "longitud" (iel:api-r (vlax-curve-getdistatparam e (vlax-curve-getendparam e))))
           (cons "puntos" (mapcar 'iel:api-ptj (iel:canal-puntos e)))
           (cons "vertices" (mapcar '(lambda (v) (append (iel:api-ptj (car v)) (list (iel:api-r (cadr v))))) vs))
-          (cons "etiqueta" (iel:handle (iel:etq-ent e))) (cons "texto" (iel:canal-texto d)))))
+          (cons "etiqueta" (iel:handle (iel:etq-ent e))) (cons "texto" (iel:canal-texto d))
+          (cons "llenado_pct" (iel:canal-llenado d)))))
 
 ;; (iel:api-canal puntos opts)  opts: tipo (LOSA|PISO), diametro (16 21 27 35 41 53), circuitos, cables,
 ;;   curvas (RADIO = curvas con el radio de la NOM en cada quiebre | ARCO = tramos curvos con bulge | NO),

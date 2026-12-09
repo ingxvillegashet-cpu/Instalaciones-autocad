@@ -6,7 +6,7 @@
 ;;;  Hermano de IHS: misma estructura (núcleo, datos, símbolos, interfaz) con prefijo iel:
 ;;; ===========================================================================
 (vl-load-com)
-(setq *iel-ver* "0.3.0")
+(setq *iel-ver* "0.4.0")
 (setq *iel-acad* (vlax-get-acad-object))
 (defun iel:doc () (vla-get-activedocument *iel-acad*))
 (defun iel:space () (vla-get-block (vla-get-activelayout (iel:doc))))
@@ -89,7 +89,7 @@
 (defun iel:start (vars)
   (setq *iel-oldvars* (mapcar '(lambda (v) (cons v (getvar v))) (cons "CMDECHO" vars)))
   (setvar "CMDECHO" 0)
-  (setq *iel-paso* nil)
+  (setq *iel-paso* nil *iel-anot-listo* nil)
   (vla-startundomark (iel:doc))
   (setq *iel-olderr* *error*)
   (setq *error* iel:error)
@@ -119,6 +119,8 @@
     (append
       (list '(0 . "TEXT") (cons 8 lay) (cons 10 pt) (cons 40 h) (cons 1 str) (cons 50 ang) '(7 . "IEL_TXT"))
       (if (equal jj '((72 . 0) (73 . 0))) '() (append jj (list (cons 11 pt))))))
+  ;; textos del plano anotativos (ver 60_anot.lsp); los cuadros no
+  (if (and iel:anot-capa-p (iel:anot-capa-p lay)) (vl-catch-all-apply 'iel:anot-texto (list (entlast))))
   (entlast))
 (defun iel:ln (p1 p2 lay)
   (entmake (list '(0 . "LINE") (cons 8 lay) (cons 10 (iel:3d p1)) (cons 11 (iel:3d p2))))
@@ -180,6 +182,7 @@
   (foreach a '("IEL" "IEL_ETQ" "IEL_TAB") (if (not (tblsearch "APPID" a)) (regapp a)))
   (if (not (iel:cfg "INIT" nil))
     (progn (iel:escala-vars) (iel:setcfg "INIT" T)))
+  (if (/= (iel:cfg "RESPVER" 1) *iel-resp-ver*) (vl-catch-all-apply 'iel:respaldo-actualizar nil))
   T)
 (defun iel:escala-vars ()
   (setvar "LTSCALE" (iel:fe))
@@ -307,7 +310,7 @@
 ;;; ===========================================================================
 
 ;;; Bloques de respaldo. Geometría en metros a escala 1:75 (como los bloques de Xavier).
-;;; Primitivas: (L x1 y1 x2 y2) (C x y r) (A x y r a1 a2) (P cerrado ((x y)...)) (T x y h txt)
+;;; Primitivas: (L x1 y1 x2 y2) (C x y r) (A x y r a1 a2) (P cerrado ((x y)...)) (T x y h txt) (D x y r) punto relleno
 ;;; Atributos:  (TAG valor x y h)
 (setq *iel-respaldo*
   (list
@@ -315,10 +318,15 @@
    (list "IEL_F_GFCI"   '((C 0 0 0.09) (L -0.09 0.03 0.09 0.03) (L -0.09 -0.03 0.09 -0.03) (T 0.2 0 0.06 "GFCI")) nil)
    (list "IEL_F_C220"   '((C 0 0 0.11) (C 0 0 0.07) (L -0.11 0.03 0.11 0.03) (L -0.11 -0.03 0.11 -0.03)) nil)
    (list "IEL_F_PERS"   '((C 0 0 0.09) (L -0.09 0 0.09 0) (T 0 0.15 0.06 "P")) nil)
-   (list "IEL_F_APAG1"  '((C 0 0 0.06) (L 0.06 0 0.3 0.12)) '(("ZONA" "" 0.32 0.1 0.08)))
-   (list "IEL_F_APAG3"  '((C 0 0 0.06) (L 0.06 0 0.3 0.12) (L 0.3 0.12 0.36 0.06)) '(("ZONA" "" 0.38 0.1 0.08)))
-   (list "IEL_F_APAG4"  '((C 0 0 0.06) (L 0.06 0 0.3 0.12) (L 0.3 0.12 0.36 0.06) (L 0.25 0.1 0.31 0.04)) '(("ZONA" "" 0.38 0.1 0.08)))
-   (list "IEL_F_CVENT"  '((C 0 0 0.06) (L 0.06 0 0.3 0.12) (T 0.2 -0.08 0.06 "V")) '(("ZONA" "" 0.32 0.1 0.08)))
+   (list "IEL_F_APAG1"  '((C 0 0 0.125) (L -0.0625 -0.1083 0.0625 0.1083) (D 0.0442 -0.0442 0.022) (D -0.0442 0.0442 0.022))
+         '(("ZONA" "" 0.16 0.02 0.1)))
+   (list "IEL_F_APAG3"  '((C 0 0 0.125) (L 0 0 -0.1083 0.0625) (L 0 0 0.1083 0.0625) (L 0 0 0 -0.125)
+                          (D 0 0.0625 0.022) (D 0.0541 -0.0312 0.022) (D -0.0541 -0.0312 0.022))
+         '(("ZONA" "" 0.16 0.02 0.1)))
+   (list "IEL_F_APAG4"  '((C 0 0 0.1462) (L 0 0.1462 0 -0.1462) (L -0.1462 0 0.1462 0)
+                          (D -0.0602 0.0602 0.024) (D 0.0602 0.0602 0.024) (D -0.0602 -0.0602 0.024) (D 0.0602 -0.0602 0.024))
+         '(("ZONA" "" 0.18 0.02 0.1)))
+   (list "IEL_F_CVENT"  '((C 0 0 0.125) (T 0 0 0.1 "CV")) '(("ZONA" "" 0.16 0.02 0.1)))
    (list "IEL_F_FOTOC"  '((C 0 0 0.09) (L -0.06 -0.06 0.06 0.06) (L 0.03 0.08 0.1 0.15) (L 0.08 0.03 0.15 0.1)) nil)
    (list "IEL_F_LUM"    '((C 0 0 0.12) (L -0.085 -0.085 0.085 0.085) (L -0.085 0.085 0.085 -0.085))
          '(("NOMBRE" "" 0.16 0.12 0.08) ("ZONA" "" 0.16 -0.02 0.08) ("CTO" "" 0.16 -0.16 0.08)))
@@ -342,6 +350,11 @@
      (entmake (append (list '(0 . "LWPOLYLINE") '(100 . "AcDbEntity") '(8 . "0") '(100 . "AcDbPolyline")
                             (cons 90 (length (nth 2 g))) (cons 70 (if (nth 1 g) 1 0)) '(43 . 0.0))
                       (mapcar '(lambda (p) (list 10 (float (car p)) (float (cadr p)))) (nth 2 g)))))
+    ((= k 'D)
+     (entmake (list '(0 . "LWPOLYLINE") '(100 . "AcDbEntity") '(8 . "0") '(100 . "AcDbPolyline")
+                    '(90 . 2) '(70 . 1) (cons 43 (float (nth 3 g)))
+                    (list 10 (- (nth 1 g) (/ (nth 3 g) 2.0)) (float (nth 2 g))) '(42 . 1.0)
+                    (list 10 (+ (nth 1 g) (/ (nth 3 g) 2.0)) (float (nth 2 g))) '(42 . 1.0))))
     ((= k 'T)
      (entmake (list '(0 . "TEXT") '(8 . "0") (cons 10 (iel:p (nth 1 g) (nth 2 g))) (cons 40 (float (nth 3 g)))
                     (cons 1 (nth 4 g)) '(7 . "IEL_TXT") '(72 . 1) '(73 . 2) (cons 11 (iel:p (nth 1 g) (nth 2 g))))))))
@@ -355,6 +368,18 @@
   (foreach a atts (iel:blk-att a))
   (entmake '((0 . "ENDBLK")))
   name)
+;; versión de los bloques de respaldo: al subirla se redefinen en los dibujos los de *iel-resp-cambiados*
+;; (v2: apagadores como en los planos de Xavier, círculo con línea inclinada y dos puntos)
+(setq *iel-resp-ver* 2)
+(setq *iel-resp-cambiados* '("IEL_F_APAG1" "IEL_F_APAG3" "IEL_F_APAG4" "IEL_F_CVENT"))
+(defun iel:respaldo-actualizar (/ s n)
+  (setq n 0)
+  (foreach nm *iel-resp-cambiados*
+    (if (and (tblsearch "BLOCK" nm) (setq s (assoc nm *iel-respaldo*)))
+      (progn (iel:mkblock nm (cadr s) (caddr s)) (setq n (1+ n)))))
+  (iel:setcfg "RESPVER" *iel-resp-ver*)
+  (if (> n 0) (vl-catch-all-apply 'vla-regen (list (iel:doc) acAllViewports)))
+  n)
 (defun iel:respaldo (name / s)
   (cond ((tblsearch "BLOCK" name) name)
         ((setq s (assoc name *iel-respaldo*)) (iel:mkblock name (cadr s) (caddr s)))))
@@ -559,7 +584,7 @@
     (t1
      (setq ed (entget t1))
      (setq ed (subst (cons 1 s) (assoc 1 ed) ed))
-     (if (assoc 40 ed) (setq ed (subst (cons 40 (iel:txh)) (assoc 40 ed) ed)))
+     (if (and (assoc 40 ed) (not (iel:es-anot t1))) (setq ed (subst (cons 40 (iel:txh)) (assoc 40 ed) ed)))
      (entmod ed))
     (T
      (setq o (vlax-ename->vla-object e))
@@ -1152,6 +1177,39 @@
 (setq *iel-radios-tubo* '((16 . 102) (21 . 127) (27 . 152) (35 . 203) (41 . 254) (53 . 305)))
 (setq *iel-diam-tubo* (mapcar 'car *iel-radios-tubo*))
 
+;;; Llenado (NOM-001-SEDE-2012, Cap. 10): Tabla 1 (53 % un conductor, 31 % dos, 40 % tres o más),
+;;; Tabla 4 (área interior del tubo conduit metálico pared delgada, mm²) y Tabla 5 (THW / THW-LS, mm²).
+;;; Desnudo: Tabla 8. Calibres AWG.
+(setq *iel-area-tubo* '((16 . 196) (21 . 343) (27 . 556) (35 . 968) (41 . 1314) (53 . 2165)))
+(setq *iel-area-cond* '((14 . 8.968) (12 . 11.68) (10 . 15.68) (8 . 28.19) (6 . 46.84) (4 . 62.77)))
+(setq *iel-area-desn* '((14 . 2.08) (12 . 3.31) (10 . 5.26) (8 . 10.9) (6 . 17.3) (4 . 27.2)))
+;; «2-12, 1-12d + 3-10» -> ((n calibre desnudo) ...) y los que no se entienden: (lista no-entendidos)
+(defun iel:cables-lista (s / r malos tok p n rest cal)
+  (foreach tok (iel:str2lst (vl-string-translate "+;" ",," (if s s "")) ",")
+    (setq tok (strcase (vl-string-subst "" " " (iel:trim tok))))
+    (if (/= tok "")
+      (progn
+        (setq p (cond ((vl-string-search "-" tok)) ((vl-string-search "#" tok)) ((vl-string-search "X" tok))))
+        (if p (setq n (atoi (substr tok 1 p)) rest (substr tok (+ p 2))) (setq n 1 rest tok))
+        (setq cal (atoi rest))
+        (if (and (> n 0) (assoc cal *iel-area-cond*))
+          (setq r (cons (list n cal (and (wcmatch rest "*D*") T)) r))
+          (setq malos (cons tok malos))))))
+  (list (reverse r) (reverse malos)))
+;; (área-mm² número-de-conductores) de una lista de cables
+(defun iel:cables-area (l / a n)
+  (setq a 0.0 n 0)
+  (foreach c l
+    (setq n (+ n (car c))
+          a (+ a (* (car c) (cdr (assoc (cadr c) (if (caddr c) *iel-area-desn* *iel-area-cond*)))))))
+  (list a n))
+(defun iel:llenado-max (n) (cond ((= n 1) 0.53) ((= n 2) 0.31) (T 0.40)))
+;; diámetro mínimo para área a con n conductores, o nil si no cabe ni en el mayor
+(defun iel:diam-min (a n / r)
+  (foreach t1 *iel-area-tubo*
+    (if (and (not r) (<= a (* (iel:llenado-max n) (cdr t1)))) (setq r (car t1))))
+  r)
+
 (defun iel:canal-capa (tipo) (iel:capa-k (if (= tipo "PISO") "CANP" "CANL")))
 (defun iel:ang-norm (a)
   (while (> a pi) (setq a (- a (* 2 pi))))
@@ -1369,6 +1427,133 @@
                    (if (> (nth 3 l) 0) (strcat " (" (itoa (nth 3 l)) " inserciones corregidas, no se movieron)") ""))))
   (iel:end))
 
+;;; ---- 60_anot.lsp ----
+;;; ===========================================================================
+;;;  TEXTOS ANOTATIVOS Y CAMBIO DE ESCALA
+;;;   - Con ANOT activado (por omisión desde v0.4.0) los textos IEL del plano (circuito de contactos,
+;;;     letreros de tablero, etiquetas de canalización) se crean anotativos con la escala «IEL 1:xx»:
+;;;     en cada ventana del layout toman el tamaño de su escala.
+;;;   - Los símbolos y sus atributos (ZONA, CTO, NOMBRE) no son anotativos (AutoCAD no deja atributos
+;;;     anotativos en bloques normales): al cambiar la escala del dibujo se reescalan solos.
+;;;   - Los cuadros (IE-TABLAS) no son anotativos: van a la escala del dibujo.
+;;;   IELANOTATIVO: Convertir lo ya dibujado / agregar Escala / Desactivar
+;;; ===========================================================================
+
+(defun iel:anot-p () (and (iel:cfg "ANOT" T) (= (getvar "TILEMODE") 1)))
+(defun iel:esc-nombre (esc) (strcat "IEL 1:" (itoa (fix (+ 0.5 esc)))))
+(defun iel:escala-existe (nm / d e r)
+  (if (setq d (dictsearch (namedobjdict) "ACAD_SCALELIST"))
+    (foreach g d
+      (if (and (= (car g) 350) (setq e (entget (cdr g))) (cdr (assoc 300 e))
+               (= (strcase (cdr (assoc 300 e))) (strcase nm)))
+        (setq r T))))
+  r)
+;; escala de anotación «IEL 1:esc»: 1 mm de papel = esc × unidades por mm. Devuelve el nombre o nil.
+(defun iel:escala-crear (esc / nm)
+  (setq nm (iel:esc-nombre esc))
+  (if (not (iel:escala-existe nm))
+    (progn
+      (vl-catch-all-apply 'vl-cmdf
+        (list "_.-SCALELISTEDIT" "_A" nm (strcat "1:" (rtos (* esc (iel:u) 0.001) 2 6)) "_E"))
+      (iel:cmd-fin)))
+  (if (iel:escala-existe nm) nm))
+
+(defun iel:es-anot (e / r)
+  (and e (entget e)
+       (or (assoc -3 (entget e '("AcadAnnotative")))
+           (progn (setq r (vl-catch-all-apply 'getpropertyvalue (list e "Annotative")))
+                  (and (not (vl-catch-all-error-p r)) (equal r 1))))))
+
+;; escala del dibujo como escala de anotación actual (una vez por comando)
+(defun iel:anot-preparar (/ nm)
+  (if (not *iel-anot-listo*)
+    (progn
+      (setq nm (iel:escala-crear (iel:esc)))
+      (if (and nm (/= (strcase (getvar "CANNOSCALE")) (strcase nm)))
+        (vl-catch-all-apply 'setvar (list "CANNOSCALE" nm)))
+      (setq *iel-anot-listo* (if (and nm (= (strcase (getvar "CANNOSCALE")) (strcase nm))) T 'NO))))
+  (= *iel-anot-listo* T))
+
+;; vuelve anotativo un texto conservando su tamaño en el modelo a la escala actual
+(defun iel:anot-texto (e / h)
+  (if (and e (not (iel:es-anot e)) (iel:anot-preparar))
+    (progn
+      (setq h (cdr (assoc 40 (entget e))))
+      (vl-catch-all-apply 'setpropertyvalue (list e "Annotative" 1))
+      (if (and h (iel:es-anot e)) (vl-catch-all-apply 'vla-put-height (list (vlax-ename->vla-object e) h)))))
+  (iel:es-anot e))
+;; ¿va anotativo un texto nuevo en esta capa?
+(defun iel:anot-capa-p (lay) (and (iel:anot-p) lay (wcmatch (strcase lay) "IE-*") (/= (strcase lay) "IE-TABLAS")))
+
+;; textos IEL del modelo que deben ser anotativos (estilo IEL_TXT en capas IE-, sin los cuadros)
+(defun iel:textos-iel (/ ss i e r)
+  (if (setq ss (ssget "_X" '((0 . "TEXT") (410 . "Model") (7 . "IEL_TXT") (8 . "IE-*"))))
+    (repeat (setq i (sslength ss))
+      (setq e (ssname ss (setq i (1- i))))
+      (if (/= (strcase (cdr (assoc 8 (entget e)))) "IE-TABLAS") (setq r (cons e r)))))
+  r)
+(defun iel:anot-convertir (/ n)
+  (setq n 0)
+  (foreach e (iel:textos-iel)
+    (if (and (not (iel:es-anot e)) (iel:anot-texto e)) (setq n (1+ n))))
+  n)
+;; agrega la escala nm a los textos anotativos IEL
+(defun iel:anot-agregar-escala (nm / ss)
+  (setq ss (ssadd))
+  (foreach e (iel:textos-iel) (if (iel:es-anot e) (ssadd e ss)))
+  (if (> (sslength ss) 0)
+    (progn
+      (vl-catch-all-apply 'vl-cmdf (list "_.-OBJECTSCALE" ss "" "_A" nm ""))
+      (iel:cmd-fin)))
+  (sslength ss))
+
+;; símbolos IEL del modelo (no anotativos) reescalados por k desde su punto de inserción
+(defun iel:reescalar-simbolos (k / ss i e o n)
+  (setq n 0)
+  (if (and (> k 0) (not (equal k 1.0 1e-9))
+           (setq ss (ssget "_X" '((0 . "INSERT") (410 . "Model") (-3 ("IEL"))))))
+    (repeat (setq i (sslength ss))
+      (setq e (ssname ss (setq i (1- i))) o (vlax-ename->vla-object e))
+      (iel:capa-desbloquear (cdr (assoc 8 (entget e))))
+      (if (not (vl-catch-all-error-p (vl-catch-all-apply 'vla-scaleentity (list o (vla-get-insertionpoint o) k))))
+        (setq n (1+ n)))))
+  n)
+
+;; después de cambiar escala o unidades (fs0 = factor de símbolos anterior). Devuelve un mensaje.
+(defun iel:cambio-escala (fs0 / ns nt na nm)
+  (setq *iel-anot-listo* nil)
+  (setq ns (iel:reescalar-simbolos (/ (iel:fsimb) fs0)))
+  (setq nt (iel:etq-todas))
+  (if (and (iel:anot-p) (iel:anot-preparar))
+    (setq nm (iel:esc-nombre (iel:esc)) na (iel:anot-agregar-escala nm)))
+  (strcat (itoa ns) " símbolo(s) reescalados, " (itoa nt) " etiqueta(s) ajustadas"
+          (if na (strcat ", escala " nm " agregada a " (itoa na) " texto(s) anotativos") "") "."))
+
+(defun c:IELANOTATIVO (/ k s nm n)
+  (iel:start '())
+  (initget "Convertir Escala Desactivar")
+  (setq k (getkword "\nTextos IEL anotativos [Convertir el dibujo/agregar Escala/Desactivar] <Convertir>: "))
+  (cond
+    ((= k "Desactivar")
+     (iel:setcfg "ANOT" nil)
+     (princ "\nLos textos nuevos ya no serán anotativos. Los que ya lo son se quedan así."))
+    ((= k "Escala")
+     (if (and (setq s (getint "\nEscala adicional  1:")) (> s 0) (setq nm (iel:escala-crear s)))
+       (princ (strcat "\nEscala " nm " agregada a " (itoa (iel:anot-agregar-escala nm)) " texto(s). Úsela en la ventana del detalle."))))
+    (T
+     (iel:setcfg "ANOT" T)
+     (setq *iel-anot-listo* nil)
+     (if (iel:anot-preparar)
+       (progn
+         (setq n (iel:anot-convertir))
+         (vl-catch-all-apply 'setvar (list "ANNOALLVISIBLE" 0))
+         (princ (strcat "\n" (itoa n) " texto(s) convertidos a anotativos. En cada ventana del layout elija la escala «"
+                        (iel:esc-nombre (iel:esc)) "».")))
+       (progn
+         (iel:setcfg "ANOT" nil)
+         (princ "\nNo se pudo crear la escala de anotación; se deja como estaba.")))))
+  (iel:end))
+
 ;;; ---- cuadros de diálogo DCL (embebidos) ----
 (setq *iel-dcl* (list
   "// IEL - cuadros de diálogo (se escriben a un archivo temporal al cargar IEL.lsp)"
@@ -1527,15 +1712,15 @@
   (start_dialog)
   (unload_dialog id)
   ok)
-(defun c:IELCONFIG (/ h0)
+(defun c:IELCONFIG (/ h0 fs0)
   (iel:start '())
-  (setq h0 (list (iel:cfg "TXH" 2.0) (iel:esc) (iel:cfg "UNI" "m")))
+  (setq h0 (list (iel:cfg "TXH" 2.0) (iel:esc) (iel:cfg "UNI" "m")) fs0 (iel:fsimb))
   (if (iel:dlg-cfg)
     (progn
       (iel:escala-vars)
       ;; si cambió la altura de texto o la escala, las etiquetas de circuito se ajustan solas
       (if (not (equal h0 (list (iel:cfg "TXH" 2.0) (iel:esc) (iel:cfg "UNI" "m"))))
-        (princ (strcat "\n" (itoa (iel:etq-todas)) " etiqueta(s) de circuito ajustadas a " (rtos (iel:cfg "TXH" 2.0) 2 2) " mm.")))
+        (princ (strcat "\n" (iel:cambio-escala fs0))))
       (princ (strcat "\nConfiguración guardada en el dibujo. Escala 1:" (itoa (fix (iel:esc)))
                      ", sistema " (iel:cfg "SISTEMA" "1F-3H") " " (iel:num (iel:cfg "VFF" 220.0)) "/"
                      (iel:num (iel:cfg "VFN" 127.0)) " V."))))
@@ -1603,6 +1788,7 @@
     ("Cambiar &datos de salidas" "IELDATOS") ("Actualizar &etiquetas de circuito" "IELETQ")
     ("Res&umen por tablero y circuito" "IELRESUMEN") ("--")
     ("Cuadro de &simbología" "IELSIMBOLOGIA") ("Punto base de apagadores al &centro" "IELCENTRAR")
+    ("Textos a&notativos..." "IELANOTATIVO")
     ("--") ("Ayuda" "IELAYUDA")))
 (defun iel:menu-llenar (pm l / r sm)
   (setq r 0)
@@ -1662,7 +1848,7 @@
 (defun c:IELAYUDA ()
   (textscr)
   (foreach l
-    '("IEL v0.3 - Instalaciones eléctricas en baja tensión"
+    '("IEL v0.4 - Instalaciones eléctricas en baja tensión"
       ""
       " IELCONFIG      Escala, unidades, altura de texto, sistema y tensiones, datos del proyecto."
       " IELCAPAS       Crea las capas IE- y los estilos de texto."
@@ -1678,6 +1864,7 @@
       " IELETQ         Vuelve a escribir las etiquetas de circuito (TB.15) de todo el dibujo."
       " IELRESUMEN     Salidas y W por tablero y circuito; guarda <dibujo>_circuitos.csv."
       " IELSIMBOLOGIA  Cuadro SÍMBOLO / CANTIDAD / DESCRIPCIÓN de alumbrado, contactos o fuerza."
+      " IELANOTATIVO   Textos anotativos (escala IEL 1:xx en cada ventana): convertir, agregar escala o desactivar."
       " IELCENTRAR     Punto base de apagadores, control de ventilador y fotocelda al centro del círculo."
       "")
     (princ (strcat "\n" l)))
@@ -1929,23 +2116,23 @@
       (cons "categorias" (mapcar '(lambda (c) (iel:api-obj (list (cons "clave" (nth 0 c)) (cons "nombre" (nth 1 c))
                                                                 (cons "capa" (nth 1 (assoc (nth 2 c) *iel-capas*))))))
                                  *iel-cats*))
-      (cons "config" '("ESC" "UNI" "TXH" "FSIMB" "SEPCTO" "RGB" "SISTEMA" "VFF" "VFN" "PROY" "UBIC" "PROP" "DISENO" "TABACT")))))
+      (cons "config" '("ESC" "UNI" "TXH" "FSIMB" "SEPCTO" "RGB" "SISTEMA" "VFF" "VFN" "PROY" "UBIC" "PROP" "DISENO" "TABACT" "ANOT")))))
 
 ;; (iel:api-config (("ESC" . 75) ("TXH" . 2.0) ...)) -> valores anteriores
-(defun iel:api-config (al / ant k v h0)
-  (setq h0 (list (iel:cfg "TXH" 2.0) (iel:esc) (iel:cfg "UNI" "m")))
+(defun iel:api-config (al / ant k v h0 fs0)
+  (setq h0 (list (iel:cfg "TXH" 2.0) (iel:esc) (iel:cfg "UNI" "m")) fs0 (iel:fsimb))
   (foreach p al
     (if (and (listp p) (= (type (car p)) 'STR))
       (progn
         (setq k (strcase (car p)) v (cdr p))
         (if (not (member k '("ESC" "UNI" "TXH" "FSIMB" "SEPCTO" "RGB" "SISTEMA" "VFF" "VFN"
-                             "PROY" "UBIC" "PROP" "DISENO" "TABACT")))
+                             "PROY" "UBIC" "PROP" "DISENO" "TABACT" "ANOT")))
           (iel:api-falla (strcat "Dato de configuración «" k "» no existe. Vea iel:api-catalogo (config).")))
         (cond
           ((member k '("ESC" "TXH" "FSIMB" "VFF" "VFN")) (setq v (iel:api-num v nil))
            (if (not (and v (> v 0))) (iel:api-falla (strcat k " debe ser un número mayor que 0."))))
           ((= k "UNI") (setq v (if (= (strcase (iel:api-txt v)) "MM") "mm" "m")))
-          ((= k "RGB") (setq v (iel:api-sino v)))
+          ((member k '("RGB" "ANOT")) (setq v (iel:api-sino v)))
           ((= k "SISTEMA") (setq v (strcase (iel:api-txt v)))
            (if (not (assoc v *iel-sistemas*))
              (iel:api-falla (strcat "Sistema «" v "» no existe: " (iel:join (mapcar 'car *iel-sistemas*) " ")))))
@@ -1955,7 +2142,7 @@
         (iel:setcfg k v))))
   (iel:escala-vars)
   (if (not (equal h0 (list (iel:cfg "TXH" 2.0) (iel:esc) (iel:cfg "UNI" "m"))))
-    (iel:api-aviso (strcat (itoa (iel:etq-todas)) " etiqueta(s) de circuito ajustadas al nuevo tamaño.")))
+    (iel:api-aviso (iel:cambio-escala fs0)))
   (iel:api-obj (reverse ant)))
 
 ;; datos de una salida para el JSON
@@ -2239,7 +2426,7 @@
       (setq x (strcase (iel:api-txt v)))
       (if (not (member x '("LOSA" "PISO"))) (iel:api-falla "tipo debe ser LOSA o PISO."))
       (setq d (iel:dat-sub d "CAN" x))))
-  (if (setq v (iel:api-get opts "diametro" nil))
+  (if (and (setq v (iel:api-get opts "diametro" nil)) (not (and (= (type v) 'STR) (wcmatch (strcase v) "AUTO*"))))
     (progn
       (setq x (fix (+ 0.5 (iel:api-num v 0.0))))
       (if (not (member x *iel-diam-tubo*))
@@ -2266,7 +2453,29 @@
                                 (if (listp opts) opts nil)))
     (setq d (iel:dat-sub d "ETQON" (if (iel:api-sino (iel:api-get opts "etiqueta" nil)) "1" "0"))))
   (if (setq v (iel:api-get opts "texto" nil)) (setq d (iel:dat-sub d "TXT" (iel:api-txt v))))
+  ;; diámetro por llenado: automático si no se dio (y hay cables) o si se pidió AUTO; si se dio y no alcanza, aviso
+  (setq v (iel:api-get opts "diametro" nil))
+  (iel:canal-diam-auto d (or (and (= (type v) 'STR) (wcmatch (strcase v) "AUTO*"))
+                             (and (not v) (iel:api-get opts "cables" nil)))))
+;; revisa (y si auto, fija) el diámetro de d por el llenado de sus cables; devuelve d
+(defun iel:canal-diam-auto (d auto / cl ar dm)
+  (setq cl (iel:cables-lista (iel:dat-v d "CAB" "")))
+  (if (cadr cl) (iel:api-aviso (strcat "No se entendieron estos cables (use «2-12, 1-12d»): " (iel:join (cadr cl) ", "))))
+  (if (car cl)
+    (progn
+      (setq ar (iel:cables-area (car cl)) dm (iel:diam-min (car ar) (cadr ar)))
+      (cond
+        ((not dm) (iel:api-aviso (strcat "Los cables (" (rtos (car ar) 2 1) " mm²) no caben ni en tubo de 53 mm: divida la ruta."))
+                  (if auto (setq d (iel:dat-sub d "D" "53"))))
+        (auto (setq d (iel:dat-sub d "D" (itoa dm))))
+        ((< (atoi (iel:dat-v d "D" "0")) dm)
+         (iel:api-aviso (strcat "Con esos cables el tubo debe ser de " (itoa dm) " mm como mínimo (llenado NOM)."))))))
   d)
+;; % de llenado del tubo con sus cables (nil si no hay cables legibles)
+(defun iel:canal-llenado (d / cl ar t1)
+  (setq cl (car (iel:cables-lista (iel:dat-v d "CAB" ""))))
+  (if (and cl (setq t1 (assoc (atoi (iel:dat-v d "D" "0")) *iel-area-tubo*)))
+    (progn (setq ar (iel:cables-area cl)) (iel:api-r (* 100.0 (/ (car ar) (cdr t1)))))))
 
 ;; datos de una canalización para el JSON
 (defun iel:canal-obj (e / d vs)
@@ -2279,7 +2488,8 @@
           (cons "longitud" (iel:api-r (vlax-curve-getdistatparam e (vlax-curve-getendparam e))))
           (cons "puntos" (mapcar 'iel:api-ptj (iel:canal-puntos e)))
           (cons "vertices" (mapcar '(lambda (v) (append (iel:api-ptj (car v)) (list (iel:api-r (cadr v))))) vs))
-          (cons "etiqueta" (iel:handle (iel:etq-ent e))) (cons "texto" (iel:canal-texto d)))))
+          (cons "etiqueta" (iel:handle (iel:etq-ent e))) (cons "texto" (iel:canal-texto d))
+          (cons "llenado_pct" (iel:canal-llenado d)))))
 
 ;; (iel:api-canal puntos opts)  opts: tipo (LOSA|PISO), diametro (16 21 27 35 41 53), circuitos, cables,
 ;;   curvas (RADIO = curvas con el radio de la NOM en cada quiebre | ARCO = tramos curvos con bulge | NO),

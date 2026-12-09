@@ -37,7 +37,8 @@ ELÉCTRICA (programa IEL, herramientas iel_*):
 - Zona de apagado: la luminaria lleva la misma clave que su apagador (iel_apagador con luminarias=handles).
 - En planos hechos a mano usa iel_reconocer con una ventana de las plantas; revisa con iel_info e iel_resumen.
 - Para acomodar símbolos usa iel_mover; no los borres y vuelvas a poner. Varias piezas: iel_lote.
-- Tubería: iel_canalizacion (LOSA continua / PISO discontinua, diámetro, circuitos, curvas con radio NOM).
+- Tubería: iel_canalizacion (LOSA continua / PISO discontinua, circuitos, cables, curvas con radio NOM). Agrupa
+  circuitos que van por la misma ruta en un solo tubo; da los cables y el diámetro sale por llenado NOM.
   Para cambiarla lee iel_canalizaciones_info y usa iel_modificar_canalizacion; no la borres y redibujes.
 - Limpieza de lo que no es IEL: iel_borrar_entidades, primero con contar=True.
 - El mismo tablero en otra planta: iel_tablero_ref (no lo dupliques con iel_tablero).
@@ -481,7 +482,9 @@ def _iel_canal_opts(tipo=None, diametro=None, circuitos=None, cables=None, curva
         bulge = [float(b) for b in bulge]
     elif bulge is not None:
         bulge = float(bulge)
-    return opciones(tipo=tipo, diametro=None if diametro is None else int(diametro), circuitos=circuitos,
+    if diametro is not None:
+        diametro = "AUTO" if str(diametro).strip().upper().startswith("AUTO") else int(diametro)
+    return opciones(tipo=tipo, diametro=diametro, circuitos=circuitos,
                     cables=cables, curvas=curvas, bulge=bulge,
                     etiqueta=None if etiqueta is None else ("T" if etiqueta else "NO"), texto=texto)
 
@@ -659,13 +662,16 @@ def iel_simbologia(punto: Punto, plano: str = "Todo") -> dict:
 
 
 @app.tool()
-def iel_canalizacion(puntos: list[Punto], tipo: str = "LOSA", diametro: Optional[int] = None,
+def iel_canalizacion(puntos: list[Punto], tipo: str = "LOSA", diametro: Optional[Any] = None,
                      circuitos: Optional[Any] = None, cables: Optional[str] = None, curvas: str = "RADIO",
                      bulge: Optional[Any] = None, etiqueta: bool = True, texto: Optional[str] = None) -> dict:
     """ELÉCTRICA. Dibuja una tubería conduit como polilínea con datos IEL y devuelve su handle.
     puntos: [[x,y],...] (quiebres, en orden). tipo: "LOSA" (capa IE-CANLZ-LOSA, continua) o "PISO"
-    (IE-CANLZ-PISO, discontinua). diametro: 16, 21, 27, 35, 41 o 53 mm. circuitos: "TA.3, TA.5" o lista.
-    cables: texto libre ("2-12, 1-12d"). curvas: "RADIO" = curva en cada quiebre con el radio de la NOM-001-SEDE
+    (IE-CANLZ-PISO, discontinua). diametro: 16, 21, 27, 35, 41 o 53 mm, o "AUTO". circuitos: "TA.3, TA.5" o
+    lista. Varios circuitos pueden ir en UN solo tubo: da todos sus circuitos y todos sus cables.
+    cables: "2-12, 1-12d, 2-10" (cantidad-calibre AWG; d = desnudo). Con cables y sin diametro, el diámetro sale solo
+    por llenado NOM Cap. 10 (THW-LS en tubo pared delgada: 53 % un conductor, 31 % dos, 40 % tres o más); si das
+    un diámetro que no alcanza, avisa. La respuesta trae llenado_pct. curvas: "RADIO" = curva en cada quiebre con el radio de la NOM-001-SEDE
     Cap. 10 Tabla 2 para ese diámetro (16→102, 21→127, 27→152, 35→203, 41→254, 53→305 mm); "ARCO" = cada tramo
     curvo con bulge (número o lista por tramo; 0.25 por omisión; signo + = curva a la derecha del avance); "NO" =
     recta. etiqueta=True pone circuitos, cables y diámetro sobre el tramo más largo (texto = etiqueta propia)."""
@@ -691,7 +697,7 @@ def iel_canalizaciones_info(handles: Optional[list[str]] = None, p1: Optional[Pu
 @app.tool()
 def iel_modificar_canalizacion(handle: str, puntos: Optional[list[Punto]] = None, dx: Optional[float] = None,
                                dy: Optional[float] = None, tipo: Optional[str] = None,
-                               diametro: Optional[int] = None, circuitos: Optional[Any] = None,
+                               diametro: Optional[Any] = None, circuitos: Optional[Any] = None,
                                cables: Optional[str] = None, curvas: Optional[str] = None,
                                bulge: Optional[Any] = None, etiqueta: Optional[bool] = None,
                                texto: Optional[str] = None) -> dict:
