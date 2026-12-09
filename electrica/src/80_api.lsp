@@ -792,7 +792,8 @@
      (if (not (iel:anot-preparar)) (iel:api-falla "No se pudo crear la escala de anotación."))
      (setq s (iel:anot-convertir))
      (vl-catch-all-apply 'setvar (list "ANNOALLVISIBLE" 0))
-     (iel:api-obj (list (cons "anotativo" T) (cons "escala" (iel:esc-nombre (iel:esc))) (cons "convertidos" s))))))
+     (iel:api-obj (list (cons "anotativo" T) (cons "escala" (iel:esc-nombre (iel:esc))) (cons "convertidos" s)
+                        (cons "escalas_iel" (iel:escalas-crear-todas)))))))
 
 ;;; ---------------------------------------------------------------------------
 ;;;  INSERTAR UN DXF O DWG (cuadros, unifilares y detalles armados fuera) (API 1.3)
