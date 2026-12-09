@@ -142,7 +142,7 @@
 (defun iel:desc-salida (d / tp)
   (setq tp (iel:dat-v d "TIPO" ""))
   (cond ((= tp "LUM") (strcat "Luminaria " (iel:dat-v d "NOMBRE" (iel:dat-v d "BLK" ""))))
-        ((and (= tp "EQUIPO") (iel:dat-v d "DESC" nil)) (iel:dat-v d "DESC" ""))
+        ((and (member tp '("EQUIPO" "MINISPLIT")) (iel:dat-v d "DESC" nil)) (iel:dat-v d "DESC" ""))
         ((iel:tipo tp) (nth 1 (iel:tipo tp)))
         (T tp)))
 (defun iel:num-cto (s) (if (wcmatch s "#*") (atoi s) 9999))
@@ -215,10 +215,10 @@
 ;; cuadro de simbología del plano pl ("Alumbrado" "Contactos" "Fuerza" o nil = todo) con esquina superior
 ;; izquierda en p (WCS); con p nil lo pide. Devuelve el número de renglones, o nil si no hay símbolos.
 (defun iel:simbologia (pl p / cats k filas key x fe rh lay x0 y e ref)
-  (setq cats (cond ((= pl "Alumbrado") '("LUM" "APA" "CAJ" "TAB"))
-                   ((= pl "Contactos") '("CON" "VYD" "CAJ" "TAB"))
-                   ((= pl "Fuerza") '("FZA" "TAB" "TIE"))
-                   (T '("LUM" "APA" "CON" "FZA" "VYD" "CAJ" "TIE" "TAB"))))
+  (setq cats (cond ((= pl "Alumbrado") '("LUM" "APA" "CAJ" "TAB" "CAN"))
+                   ((= pl "Contactos") '("CON" "VYD" "CAJ" "TAB" "CAN"))
+                   ((= pl "Fuerza") '("FZA" "TAB" "TIE" "CAN"))
+                   (T '("LUM" "APA" "CON" "FZA" "VYD" "CAJ" "TIE" "TAB" "CAN"))))
   ;; filas: ((categoría clave descripción bloque escala cantidad) ...)
   (foreach s (iel:salidas)
     (setq x (cadr s) k (iel:cat-de x))

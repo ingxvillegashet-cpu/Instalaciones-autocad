@@ -18,7 +18,7 @@
 ;;;  Nada de este archivo usa el modelador 3D.
 ;;; ===========================================================================
 
-(setq *iel-api-ver* "1.1")
+(setq *iel-api-ver* "1.2")
 (setq *iel-api* nil)
 (setq *iel-api-avisos* nil)
 (setq *iel-api-msg* nil)
@@ -26,7 +26,8 @@
   '(iel:api-version iel:api-catalogo iel:api-config iel:api-info iel:api-tablero iel:api-salida
     iel:api-lum iel:api-apag iel:api-datos iel:api-mover iel:api-borrar iel:api-reconocer
     iel:api-resumen iel:api-etiquetas iel:api-simbologia iel:api-lote
-    iel:api-canal iel:api-canales iel:api-mod-canal iel:api-borrar-ent iel:api-tablero-ref iel:api-centrar))
+    iel:api-canal iel:api-canales iel:api-mod-canal iel:api-borrar-ent iel:api-tablero-ref iel:api-centrar
+    iel:api-tiro iel:api-anotativo))
 
 ;;; ---------------------------------------------------------------------------
 ;;;  Utilerías
@@ -277,7 +278,8 @@
       (vl-remove nil
         (mapcar '(lambda (k / v) (if (setq v (iel:dat-v d (car k) nil)) (cons (cdr k) (if (= (car k) "W") (atof v) v))))
                 '(("W" . "w") ("POL" . "polos") ("TAB" . "tablero") ("CTO" . "circuito") ("ZONA" . "zona")
-                  ("NOMBRE" . "nombre") ("DESC" . "desc") ("SIS" . "sistema") ("ALIM" . "alimenta_de")))))))
+                  ("NOMBRE" . "nombre") ("DESC" . "desc") ("SIS" . "sistema") ("ALIM" . "alimenta_de")
+                  ("CTOS" . "circuitos") ("CAB" . "cables") ("D" . "diametro") ("DEST" . "destino")))))))
 
 ;; dentro de la ventana opcional (p1 p2)
 (defun iel:api-en-ventana (e p1 p2 / p)
@@ -371,7 +373,7 @@
                   (fix (iel:api-num (iel:api-get opts "polos" nil) (nth 6 k)))))
       (setq d (append d (list (cons "W" (iel:num (car carga))) (cons "TAB" (cadr carga)) (cons "CTO" (caddr carga))
                               (cons "POL" (itoa pol)))))))
-  (setq desc (iel:api-txt (iel:api-get opts "desc" (if (= tp "EQUIPO") (iel:cfg "EQDESC" "EQUIPO") ""))))
+  (setq desc (iel:api-txt (iel:api-get opts "desc" (cond ((= tp "EQUIPO") (iel:cfg "EQDESC" "EQUIPO")) ((= tp "MINISPLIT") "MINISPLIT") (T "")))))
   (if (/= desc "") (setq d (append d (list (cons "DESC" desc)))))
   (iel:dat-put e d)
   (if (nth 4 cat) (iel:etq-actualizar e))
@@ -726,3 +728,68 @@
                (iel:api-obj (list (cons "bloque" (nth 0 r)) (cons "estado" (nth 1 r))
                                   (cons "desplazamiento" (iel:api-r (nth 2 r))) (cons "inserciones" (nth 3 r)))))
             bs)))
+
+;;; ---------------------------------------------------------------------------
+;;;  TUBERÍA QUE SUBE O BAJA ENTRE PLANTAS (API 1.2)
+;;; ---------------------------------------------------------------------------
+;; texto de la etiqueta del tiro: «SUBE A AZOTEA  TA.14-16  2-12, 1-12d  Ø16 mm»
+(defun iel:tiro-texto (d / tx)
+  (setq tx (iel:dat-v d "TXT" ""))
+  (if (/= tx "") tx
+    (iel:join (vl-remove "" (list (iel:trim (strcat (iel:dat-v d "TIPO" "") " " (iel:dat-v d "DEST" "")))
+                                  (iel:dat-v d "CTOS" "") (iel:dat-v d "CAB" "")
+                                  (strcat "%%c" (iel:dat-v d "D" "16") " mm")))
+              "  ")))
+(defun iel:tiro-etq (e / d t1 p o)
+  (setq d (iel:dat e))
+  (if (setq t1 (iel:etq-ent e)) (entdel t1))
+  (if (= (iel:dat-v d "ETQON" "1") "1")
+    (progn
+      (setq p (cdr (assoc 10 (entget e))))
+      (setq t1 (iel:txt (list (+ (car p) (* 0.4 (iel:fsimb))) (+ (cadr p) (* 0.3 (iel:fsimb))))
+                        (iel:txh) 0.0 (iel:tiro-texto d) (iel:capa-k "CANT") "BL"))
+      (iel:api-ligar-etq e t1))
+    (if t1 (iel:dat-set e '(("ETQ" . "")))))
+  e)
+
+;; (iel:api-tiro punto opts)  opts: sentido (SUBE|BAJA), destino («A AZOTEA», «DE PLANTA BAJA»), circuitos, cables,
+;;   diametro (o AUTO), ang, etiqueta, texto, handle (cambia uno ya puesto en vez de poner otro)
+(defun iel:api-tiro (p opts / h e d sen k blk d0)
+  (setq h (iel:api-get opts "handle" nil))
+  (if h
+    (progn
+      (setq e (iel:api-ent h) d0 (iel:dat e))
+      (if (not (member (iel:dat-v d0 "TIPO" "") '("SUBE" "BAJA"))) (iel:api-falla (strcat h ": no es una subida o bajada.")))
+      (if (and (iel:api-get opts "sentido" nil)
+               (/= (strcase (iel:api-txt (iel:api-get opts "sentido" nil))) (iel:dat-v d0 "TIPO" "")))
+        (iel:api-falla "Para cambiar de SUBE a BAJA bórrelo y póngalo otra vez.")))
+    (progn
+      (setq p (iel:api-pt p) sen (strcase (iel:api-txt (iel:api-get opts "sentido" "SUBE"))))
+      (if (not (member sen '("SUBE" "BAJA"))) (iel:api-falla "sentido debe ser SUBE o BAJA."))
+      (setq k (iel:tipo sen) blk (iel:bloque-disponible (nth 3 k) (nth 7 k)))
+      (if (not (setq e (iel:insertar blk p (iel:api-ang opts 0.0) (* (nth 4 k) (iel:fsimb)) (iel:capa-k "CANS") nil)))
+        (iel:api-falla (strcat "No se pudo insertar " blk ".")))
+      (setq d0 (list (cons "TIPO" sen) (cons "BLK" blk) (cons "D" (itoa (iel:cfg "CAND" 16))) (cons "ETQON" "1")))))
+  (setq d (iel:canal-datos opts d0))
+  (if (iel:api-get opts "destino" nil) (setq d (iel:dat-sub d "DEST" (strcase (iel:api-txt (iel:api-get opts "destino" nil))))))
+  (iel:dat-put e d)
+  (iel:tiro-etq e)
+  (iel:api-salida-obj e))
+
+;; (iel:api-anotativo opts)  opts: escala (agrega «IEL 1:n» a los textos anotativos) | desactivar T.
+;; Sin opciones: activa y convierte a anotativos los textos IEL ya dibujados.
+(defun iel:api-anotativo (opts / s nm)
+  (cond
+    ((iel:api-sino (iel:api-get opts "desactivar" nil))
+     (iel:setcfg "ANOT" nil)
+     (iel:api-obj (list (cons "anotativo" 'FALSE))))
+    ((setq s (iel:api-get opts "escala" nil))
+     (if (not (setq nm (iel:escala-crear (iel:api-num s 0.0)))) (iel:api-falla "No se pudo crear esa escala."))
+     (iel:api-obj (list (cons "escala" nm) (cons "textos" (iel:anot-agregar-escala nm)))))
+    (T
+     (iel:setcfg "ANOT" T)
+     (setq *iel-anot-listo* nil)
+     (if (not (iel:anot-preparar)) (iel:api-falla "No se pudo crear la escala de anotación."))
+     (setq s (iel:anot-convertir))
+     (vl-catch-all-apply 'setvar (list "ANNOALLVISIBLE" 0))
+     (iel:api-obj (list (cons "anotativo" T) (cons "escala" (iel:esc-nombre (iel:esc))) (cons "convertidos" s))))))

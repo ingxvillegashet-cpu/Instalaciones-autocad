@@ -9,6 +9,7 @@
 
 ;;; Bloques de respaldo. Geometría en metros a escala 1:75 (como los bloques de Xavier).
 ;;; Primitivas: (L x1 y1 x2 y2) (C x y r) (A x y r a1 a2) (P cerrado ((x y)...)) (T x y h txt) (D x y r) punto relleno
+;;;             (W x1 y1 x2 y2 ancho) punta de flecha: ancho en el primer punto, 0 en el segundo
 ;;; Atributos:  (TAG valor x y h)
 (setq *iel-respaldo*
   (list
@@ -28,6 +29,10 @@
    (list "IEL_F_FOTOC"  '((C 0 0 0.09) (L -0.06 -0.06 0.06 0.06) (L 0.03 0.08 0.1 0.15) (L 0.08 0.03 0.15 0.1)) nil)
    (list "IEL_F_LUM"    '((C 0 0 0.12) (L -0.085 -0.085 0.085 0.085) (L -0.085 0.085 0.085 -0.085))
          '(("NOMBRE" "" 0.16 0.12 0.08) ("ZONA" "" 0.16 -0.02 0.08) ("CTO" "" 0.16 -0.16 0.08)))
+   (list "IEL_F_MINISPLIT" '((P T ((-0.3 -0.2) (0.3 -0.2) (0.3 0.2) (-0.3 0.2))) (C 0.1 0 0.15)
+                             (L -0.006 -0.106 0.206 0.106) (L -0.006 0.106 0.206 -0.106) (T -0.17 0 0.1 "MS")) nil)
+   (list "IEL_F_SUBE"   '((C 0 0 0.08) (D 0 0 0.03) (L 0.057 0.057 0.25 0.25) (W 0.25 0.25 0.33 0.33 0.07)) nil)
+   (list "IEL_F_BAJA"   '((C 0 0 0.08) (D 0 0 0.03) (L 0.33 0.33 0.137 0.137) (W 0.137 0.137 0.057 0.057 0.07)) nil)
    (list "IEL_F_EQUIPO" '((P T ((-0.12 -0.12) (0.12 -0.12) (0.12 0.12) (-0.12 0.12))) (T 0 0 0.1 "E")) nil)
    (list "IEL_F_VYD"    '((C 0 0 0.1) (L -0.1 0 0.1 0) (T 0 0.05 0.06 "D")) nil)
    (list "IEL_F_CAJA"   '((P T ((-0.06 -0.06) (0.06 -0.06) (0.06 0.06) (-0.06 0.06))) (C 0 0 0.03)) nil)
@@ -48,6 +53,11 @@
      (entmake (append (list '(0 . "LWPOLYLINE") '(100 . "AcDbEntity") '(8 . "0") '(100 . "AcDbPolyline")
                             (cons 90 (length (nth 2 g))) (cons 70 (if (nth 1 g) 1 0)) '(43 . 0.0))
                       (mapcar '(lambda (p) (list 10 (float (car p)) (float (cadr p)))) (nth 2 g)))))
+    ((= k 'W)
+     (entmake (list '(0 . "LWPOLYLINE") '(100 . "AcDbEntity") '(8 . "0") '(100 . "AcDbPolyline")
+                    '(90 . 2) '(70 . 0)
+                    (list 10 (float (nth 1 g)) (float (nth 2 g))) (cons 40 (float (nth 5 g))) '(41 . 0.0)
+                    (list 10 (float (nth 3 g)) (float (nth 4 g))) '(40 . 0.0) '(41 . 0.0))))
     ((= k 'D)
      (entmake (list '(0 . "LWPOLYLINE") '(100 . "AcDbEntity") '(8 . "0") '(100 . "AcDbPolyline")
                     '(90 . 2) '(70 . 1) (cons 43 (float (nth 3 g)))

@@ -198,7 +198,7 @@
 (defun c:IELAYUDA ()
   (textscr)
   (foreach l
-    '("IEL v0.4 - Instalaciones eléctricas en baja tensión"
+    '("IEL v0.5 - Instalaciones eléctricas en baja tensión"
       ""
       " IELCONFIG      Escala, unidades, altura de texto, sistema y tensiones, datos del proyecto."
       " IELCAPAS       Crea las capas IE- y los estilos de texto."

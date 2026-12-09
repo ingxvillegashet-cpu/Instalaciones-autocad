@@ -42,6 +42,8 @@ ELÉCTRICA (programa IEL, herramientas iel_*):
   Para cambiarla lee iel_canalizaciones_info y usa iel_modificar_canalizacion; no la borres y redibujes.
 - Limpieza de lo que no es IEL: iel_borrar_entidades, primero con contar=True.
 - El mismo tablero en otra planta: iel_tablero_ref (no lo dupliques con iel_tablero).
+- Minisplits: iel_salida tipo MINISPLIT (condensadora, va en la planta de azotea). Para llegar a otra planta:
+  iel_tiro SUBE en la planta de abajo y BAJA en la de arriba, en el mismo punto relativo, y canalización al equipo.
 """
 
 app = _Servidor("autocad", instructions=INSTRUCCIONES)
@@ -508,6 +510,14 @@ def _f_iel_modificar_canalizacion(handle: str, puntos=None, dx=None, dy=None, ti
     return forma("iel:api-mod-canal", str(handle), o)
 
 
+def _f_iel_tiro(punto: Punto, sentido="SUBE", destino=None, circuitos=None, cables=None, diametro=None,
+                angulo=None, etiqueta=None, texto=None, handle=None) -> str:
+    o = _iel_canal_opts(None, diametro, circuitos, cables, None, None, etiqueta, texto)
+    o.update(opciones(sentido=str(sentido).upper(), destino=destino, ang=angulo,
+                      handle=None if handle is None else str(handle)))
+    return forma("iel:api-tiro", _pt(punto) if punto else None, o)
+
+
 def _f_iel_tablero_ref(clave: str, punto: Punto, angulo=None) -> str:
     return forma("iel:api-tablero-ref", str(clave), _pt(punto), opciones(ang=angulo))
 
@@ -515,7 +525,7 @@ def _f_iel_tablero_ref(clave: str, punto: Punto, angulo=None) -> str:
 _LOTE_IEL = {"tablero": _f_iel_tablero, "salida": _f_iel_salida, "luminaria": _f_iel_luminaria,
              "apagador": _f_iel_apagador, "datos": _f_iel_datos, "mover": _f_iel_mover,
              "canalizacion": _f_iel_canalizacion, "modificar_canalizacion": _f_iel_modificar_canalizacion,
-             "tablero_ref": _f_iel_tablero_ref}
+             "tablero_ref": _f_iel_tablero_ref, "tiro": _f_iel_tiro}
 
 
 @app.tool()
@@ -733,6 +743,32 @@ def iel_borrar_entidades(handles: Optional[list[str]] = None, capas: Optional[An
 
 
 @app.tool()
+def iel_tiro(punto: Optional[Punto] = None, sentido: str = "SUBE", destino: Optional[str] = None,
+             circuitos: Optional[Any] = None, cables: Optional[str] = None, diametro: Optional[Any] = None,
+             angulo: Optional[float] = None, etiqueta: Optional[bool] = None, texto: Optional[str] = None,
+             handle: Optional[str] = None) -> dict:
+    """ELÉCTRICA. Tubería que SUBE o BAJA entre plantas (círculo con punto y flecha hacia fuera = sube, hacia
+    dentro = baja), con etiqueta «SUBE A AZOTEA  TA.14-16  4-12, 1-12d  Ø16 mm». En la planta baja pon SUBE donde
+    termina el tubo horizontal y en la azotea BAJA (o SUBE DE ...) en el mismo punto, y de ahí la canalización al
+    equipo. destino: texto libre («A AZOTEA», «DE PLANTA BAJA»). cables y diametro como en iel_canalizacion
+    (sin diametro y con cables, sale por llenado NOM). Con handle cambia los datos de uno ya puesto (sin punto)."""
+    if handle is None and punto is None:
+        return {"ok": False, "error": "Indique punto (o handle para cambiar uno ya puesto)."}
+    return _ejecutar(_f_iel_tiro(punto, sentido, destino, circuitos, cables, diametro, angulo, etiqueta, texto,
+                                 handle))
+
+
+@app.tool()
+def iel_anotativo(escala: Optional[int] = None, desactivar: bool = False) -> dict:
+    """ELÉCTRICA. Sin parámetros: activa los textos anotativos y convierte los textos IEL ya dibujados (etiquetas de
+    circuito, letreros de tablero, etiquetas de tubería) a la escala «IEL 1:xx» del dibujo. escala=15 agrega
+    «IEL 1:15» a los textos anotativos (para una ventana de detalle). desactivar=True: los nuevos ya no serán
+    anotativos. Los símbolos no son anotativos: se reescalan al cambiar la escala con iel_configurar."""
+    o = opciones(escala=escala, desactivar="T" if desactivar else None)
+    return _ejecutar(forma("iel:api-anotativo", o), 120)
+
+
+@app.tool()
 def iel_tablero_ref(clave: str, punto: Punto, angulo: Optional[float] = None) -> dict:
     """ELÉCTRICA. Pone el tablero ya existente (TA...) como referencia gráfica en otra planta (p. ej. la de fuerza):
     mismo bloque y letrero, sin duplicar sus datos. No cuenta otra vez en resumen ni simbología."""
@@ -751,7 +787,7 @@ def iel_centrar_bloques(bloques: Optional[list[str]] = None) -> dict:
 def iel_lote(operaciones: list[dict[str, Any]]) -> dict:
     """ELÉCTRICA. Varias piezas en un solo paso de deshacer. Cada operación:
     {"operacion": "tablero"|"salida"|"luminaria"|"apagador"|"datos"|"mover"|"canalizacion"|
-    "modificar_canalizacion"|"tablero_ref", ...los mismos parámetros que la herramienta iel_ de ese nombre}.
+    "modificar_canalizacion"|"tablero_ref"|"tiro", ...los mismos parámetros que la herramienta iel_ de ese nombre}.
     Si una falla, las demás siguen.
     Ojo: un apagador en el mismo lote no puede usar los handles de luminarias creadas en ese lote; póngalas antes
     o ligue la zona dando a las luminarias la misma zona."""
@@ -761,8 +797,8 @@ def iel_lote(operaciones: list[dict[str, Any]]) -> dict:
         f = _LOTE_IEL.get(str(op.pop("operacion", "") or "").lower())
         if not f:
             return {"ok": False, "error": f"Operación {i + 1}: falta \"operacion\" (tablero, salida, luminaria, "
-                                          "apagador, datos, mover, canalizacion, modificar_canalizacion "
-                                          "o tablero_ref)."}
+                                          "apagador, datos, mover, canalizacion, modificar_canalizacion, "
+                                          "tablero_ref o tiro)."}
         try:
             formas.append(f(**op))
         except TypeError as e:

@@ -1,5 +1,10 @@
 # IEL – Registro de versiones
 
+## v0.5.0 – 9 dic 2026
+- **Minisplit**: tipo de salida MINISPLIT (unidad condensadora, fuerza, 2 polos) con su símbolo: rectángulo con ventilador y «MS». Va en la planta de azotea.
+- **Tubería que sube o baja entre plantas** (`iel:api-tiro`, API 1.2): círculo con punto y flecha hacia fuera (sube) o hacia dentro (baja), con etiqueta «SUBE A AZOTEA  TA.14-16  4-12, 1-12d  Ø16 mm» y diámetro por llenado. Capa IE-CANLZ-SIMB. Salen en la simbología.
+- `iel:api-anotativo`: convertir a anotativos los textos ya dibujados, agregar escala o desactivar, sin diálogos.
+
 ## v0.4.0 – 9 dic 2026
 - **Apagadores como en tus planos**: los símbolos de respaldo (los que se usan si el bloque no está en el dibujo ni en la biblioteca) ahora son círculo con línea inclinada y dos puntos (sencillo), tres líneas y tres puntos (3 vías), cruz y cuatro puntos (4 vías) y círculo con «CV» (control de ventilador). Los que ya estaban puestos se redefinen solos al abrir el dibujo.
 - **Textos anotativos** (IELANOTATIVO, activado por omisión): las etiquetas de circuito, los letreros de tablero y las etiquetas de canalización se crean con la escala «IEL 1:xx» y en cada ventana toman el tamaño de su escala. Convertir lo ya dibujado, agregar una escala de detalle o desactivar. Los símbolos y sus atributos (ZONA, CTO) no pueden ser anotativos: al cambiar la escala se reescalan solos.

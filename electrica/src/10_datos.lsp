@@ -22,6 +22,7 @@
     ("CANL"  "IE-CANLZ-LOSA"      150 "Continuous" -3 "Canalización por losa"              (0 120 230))
     ("CANP"  "IE-CANLZ-PISO"      150 "DASHED"     -3 "Canalización por piso"              (0 120 230))
     ("CANT"  "IE-CANLZ-TEXT"      7   "Continuous" -3 "Circuitos y cables de canalizaciones" nil)
+    ("CANS"  "IE-CANLZ-SIMB"      150 "Continuous" -3 "Tubería que sube o baja entre plantas" (0 120 230))
     ("TABLA" "IE-TABLAS"          7   "Continuous" 18 "Simbología, cuadros y cédulas"      nil)
     ("REV"   "IE-REVISAR"         1   "Continuous" -3 "Avisos del programa (no se imprime)" (230 0 0))))
 (setq *iel-capas-noplot* '("IE-REVISAR"))
@@ -35,7 +36,8 @@
     ("VYD" "Voz, datos y TV"      "VYD" nil    nil)
     ("CAJ" "Cajas"                "CAJ" nil    nil)
     ("TIE" "Tierras"              "TIE" nil    nil)
-    ("TAB" "Tableros"             "TAB" nil    nil)))
+    ("TAB" "Tableros"             "TAB" nil    nil)
+    ("CAN" "Canalizaciones"       "CANS" nil   nil)))
 (defun iel:cat (k) (assoc k *iel-cats*))
 
 ;;; Tipos de salida (no luminarias):
@@ -57,6 +59,9 @@
     ("CVENT"   "Control de ventilador"                    "APA" "CONTROL VENTILADOR" 1.0     0 0 "IEL_F_CVENT")
     ("FOTOC"   "Fotocelda"                                "APA" "FOTOCELDA"          1.2     0 0 "IEL_F_FOTOC")
     ("EQUIPO"  "Salida para equipo (fuerza)"              "FZA" "IEL_F_EQUIPO"       1.0  1000 1 "IEL_F_EQUIPO")
+    ("MINISPLIT" "Minisplit (unidad condensadora)"        "FZA" "IEL_F_MINISPLIT"    1.0  1100 2 "IEL_F_MINISPLIT")
+    ("SUBE"    "Tubería que sube"                         "CAN" "IEL_F_SUBE"         1.0     0 0 "IEL_F_SUBE")
+    ("BAJA"    "Tubería que baja"                         "CAN" "IEL_F_BAJA"         1.0     0 0 "IEL_F_BAJA")
     ("TVD"     "Salida TV y datos"                        "VYD" "TV Y DATOS"         1.0     0 0 "IEL_F_VYD")
     ("VYD"     "Salida voz y datos"                       "VYD" "VOZ Y DATOS"        0.5     0 0 "IEL_F_VYD")
     ("CAJA"    "Caja registro 4\"x4\""                    "CAJ" "CAJA 4X4"           1.0     0 0 "IEL_F_CAJA")
