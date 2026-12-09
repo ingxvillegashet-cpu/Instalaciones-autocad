@@ -2,6 +2,13 @@
 
 El número de versión aparece al cargar la aplicación ("IHS v2.2.0 cargado") y en el menú principal (comando IHS).
 
+## v2.2.3 – 9 dic 2026
+
+**Modificar registros desde el MCP** (solo la API, API 1.8; motor sin cambios)
+
+- `ihs:api-reg-mod`: cambia N.T., N.A., medida o tipo (ciego / con coladera) de un registro ya puesto, sin borrarlo: conserva su handle, punto, giro y número, y rehace su etiqueta en el mismo lugar. Con `limpiar` borra etiquetas sueltas repetidas del mismo registro (a menos de 3 m).
+- Con los comandos normales IHS se comporta igual. Nada usa el modelador 3D.
+
 ## v2.2.2 – 8 dic 2026
 
 **Descarga pluvial a la calle** (motor 2.7.1)

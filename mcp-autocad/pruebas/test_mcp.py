@@ -143,3 +143,17 @@ def test_areas_tributarias(monkeypatch):
     capturado.clear()
     servidor.ihs_areas_tributarias(aplicar=True, intensidad=133)
     assert capturado["f"] == '(ihs:api-areas-trib (("capa" . "IP-AREA-TRIB") ("aplicar" . "T") ("intensidad" . 133)))'
+
+
+def test_modificar_registro(monkeypatch):
+    assert (servidor._f_modificar_registro("1185", na=-0.42)
+            == '(ihs:api-reg-mod "1185" (("na" . -0.42)))')
+    assert (servidor._f_modificar_registro("1185", nt=-0.1, medida="50x70", tipo="K", limpiar=True)
+            == '(ihs:api-reg-mod "1185" (("nt" . -0.1) ("med" . "50x70") ("tipo" . "K") ("limpiar" . "T")))')
+    assert servidor.ihs_modificar_registro("1185")["ok"] is False
+    capturado = {}
+    monkeypatch.setattr(servidor, "_ejecutar", lambda f, s=90: capturado.setdefault("f", f) and {"ok": True})
+    servidor.ihs_lote([{"operacion": "modificar_registro", "handle": "1185", "na": -0.42, "limpiar": True}])
+    assert capturado["f"] == '(ihs:api-lote ((ihs:api-reg-mod "1185" (("na" . -0.42) ("limpiar" . "T")))))'
+    nombres = {t.name for t in asyncio.run(servidor.app.list_tools())}
+    assert "ihs_modificar_registro" in nombres
