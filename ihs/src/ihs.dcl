@@ -106,6 +106,7 @@ ihs_cfg : dialog {
       : text { key = "ndepinfo"; width = 40; }
       : text { label = "Presión 0 = la mínima de cada mueble."; }
       : text { label = "Habitantes 0 = el valor del programa."; }
+      : button { key = "crit"; label = "Criterios de cálculo..."; }
     }
     : boxed_column { label = "Datos para el cajetín";
       : edit_box { key = "PROY";  label = "Proyecto / obra"; edit_width = 36; }
@@ -216,4 +217,19 @@ ihs_bib : dialog {
       : button { key = "cancel"; label = "Cerrar"; is_cancel = true; }
     }
   }
+}
+
+ihs_crit : dialog {
+  label = "IHS - Criterios de cálculo";
+  : popup_list { key = "grp"; label = "Grupo"; edit_width = 44; }
+  : list_box { key = "lst"; width = 100; height = 20; tabs = "64 80"; tab_truncate = true; }
+  : row {
+    : edit_box { key = "val"; label = "Valor"; edit_width = 14; }
+    : button { key = "cambiar"; label = "Cambiar"; fixed_width = true; }
+    : button { key = "omision"; label = "Valor por omisión"; fixed_width = true; }
+    : button { key = "todos"; label = "Todos por omisión"; fixed_width = true; }
+  }
+  : text { key = "info"; width = 100; }
+  : text { label = "* = cambiado en este dibujo. Se guardan en el DWG y se usan en IHSCALCULAR."; }
+  ok_cancel;
 }

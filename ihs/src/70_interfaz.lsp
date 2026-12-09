@@ -248,6 +248,7 @@
   (set_tile "dotacion" (rtos (ihs:cfg "DOTACION" 150.0) 2 0))
   (set_tile "diasres" (rtos (ihs:cfg "DIASRES" 2.0) 2 1))
   (set_tile "ndepinfo" (strcat "Claves de departamento en los muebles: " (itoa (ihs:deptos-contar))))
+  (action_tile "crit" "(ihs:dlg-criterios)")
   (action_tile "accept"
     (strcat "(progn"
             " (ihs:setcfg \"PMINPROY\" (max 0.0 (atof (get_tile \"pminproy\"))))"
@@ -301,6 +302,86 @@
                      ", LTSCALE=" (rtos (getvar "LTSCALE") 2 4)))))
   (ihs:end))
 
+;;; ---------------------------------------------------------------------------
+;;;  IHSCRITERIOS: criterios de cálculo del motor (velocidades, pérdidas, retorno, calentador, bombas,
+;;;  cárcamo, gas, alturas, colores). Tabla en 46_criterios.lsp; cada cambio queda en el dibujo como «P:clave».
+;;; ---------------------------------------------------------------------------
+(defun ihs:crit-lista (/ r) (foreach g *ihs-criterios* (setq r (append r (cdr g)))) r)
+(defun ihs:crit-def (k / r) (foreach c (ihs:crit-lista) (if (= (car c) k) (setq r (caddr c)))) r)
+;; valor guardado en el dibujo o nil (= el del programa)
+(defun ihs:crit-get (k / v) (setq v (ihs:cfg (strcat "P:" k) nil)) (if (numberp v) (float v)))
+(defun ihs:crit-set (k v / d)
+  (setq d (ihs:crit-def k))
+  (ihs:setcfg (strcat "P:" k) (if (and (numberp v) d (not (equal (float v) d (* 1e-9 (max 1.0 (abs d)))))) (float v))))
+;; número sin perder decimales (viscosidades 1e-6): texto para el cuadro y para el JSON
+(defun ihs:crit-txt (x / s)
+  (setq x (float x))
+  (if (and (/= x 0.0) (< (abs x) 0.001))
+    (setq s (rtos x 1 6))
+    (progn
+      (setq s (rtos x 2 6))
+      (if (vl-string-search "." s) (setq s (vl-string-right-trim "." (vl-string-right-trim "0" s))))))
+  (cond ((= (substr s 1 1) ".") (strcat "0" s))
+        ((wcmatch s "-.*") (strcat "-0" (substr s 2)))
+        (T s)))
+;; pares para «parametros» del motor: criterios cambiados + lluvia y % de conexiones de gas de IHSCONFIG
+(defun ihs:crit-pares (/ r v)
+  (setq r (list (cons "lluvia_i" (strcat "@" (ihs:crit-txt (ihs:cfg "LLUVIA" 100.0))))
+                (cons "gas_leq" (strcat "@" (ihs:crit-txt (ihs:cfg "GASCONX" 20.0))))))
+  (foreach c (ihs:crit-lista)
+    (if (setq v (ihs:crit-get (car c))) (setq r (cons (cons (car c) (strcat "@" (ihs:crit-txt v))) r))))
+  (reverse r))
+
+;; número escrito por el usuario: decimal o científico (1.01e-6); nil si no es número
+(defun ihs:crit-num (s) (setq s (vl-string-trim " " s)) (cond ((distof s 2)) ((distof s 1))))
+(defun ihs:dlg-criterios (/ id tmp g ver sel ok)
+  ;; tmp: valores de trabajo (clave . valor o nil); se guardan al Aceptar
+  (setq tmp (mapcar '(lambda (c) (cons (car c) (ihs:crit-get (car c)))) (ihs:crit-lista)) g 0 sel 0)
+  (setq id (ihs:dcl-id))
+  (if (not (new_dialog "ihs_crit" id)) (progn (unload_dialog id) (exit)))
+  (ihs:fill "grp" (mapcar 'car *ihs-criterios*))
+  (defun ver (/ cs)
+    (setq cs (cdr (nth g *ihs-criterios*)))
+    (ihs:fill "lst" (mapcar '(lambda (c / v)
+                               (setq v (cdr (assoc (car c) tmp)))
+                               (strcat (if v "* " "   ") (cadr c) "\t" (ihs:crit-txt (if v v (caddr c)))
+                                       "\t(omisión " (ihs:crit-txt (caddr c)) ")"))
+                            cs))
+    (setq sel (min sel (1- (length cs))))
+    (set_tile "lst" (itoa sel))
+    (set_tile "val" (ihs:crit-txt (cond ((cdr (assoc (car (nth sel cs)) tmp))) ((caddr (nth sel cs))))))
+    (set_tile "info" (cadr (nth sel cs))))
+  (defun ihs:crit-actual () (nth sel (cdr (nth g *ihs-criterios*))))
+  (set_tile "grp" "0")
+  (ver)
+  (action_tile "grp" "(setq g (atoi $value) sel 0) (ver)")
+  (action_tile "lst" "(setq sel (atoi $value)) (ver)")
+  (action_tile "cambiar"
+    (strcat "(if (ihs:crit-num (get_tile \"val\"))"
+            " (progn (setq tmp (subst (cons (car (ihs:crit-actual)) (ihs:crit-num (get_tile \"val\")))"
+            "                         (assoc (car (ihs:crit-actual)) tmp) tmp))"
+            "        (if (equal (cdr (assoc (car (ihs:crit-actual)) tmp)) (caddr (ihs:crit-actual)) 1e-12)"
+            "          (setq tmp (subst (cons (car (ihs:crit-actual)) nil) (assoc (car (ihs:crit-actual)) tmp) tmp)))"
+            "        (ver))"
+            " (set_tile \"info\" \"Escriba un número (por ejemplo 2.5 o 1.01e-6).\"))"))
+  (action_tile "omision"
+    "(setq tmp (subst (cons (car (ihs:crit-actual)) nil) (assoc (car (ihs:crit-actual)) tmp) tmp)) (ver)")
+  (action_tile "todos" "(setq tmp (mapcar '(lambda (x) (cons (car x) nil)) tmp)) (ver)")
+  (action_tile "accept" "(setq ok T) (done_dialog 1)")
+  (start_dialog)
+  (unload_dialog id)
+  (if ok
+    (progn
+      (foreach x tmp (ihs:crit-set (car x) (cdr x)))
+      (princ (strcat "\nCriterios de cálculo guardados en el dibujo: "
+                     (itoa (length (vl-remove-if-not 'cdr tmp))) " distinto(s) del valor del programa."))))
+  ok)
+
+(defun c:IHSCRITERIOS ()
+  (ihs:start '())
+  (ihs:dlg-criterios)
+  (ihs:end))
+
 ;;; Estilo de acotación IHS
 (defun ihs:dimestilo (/ fe)
   (setq fe (ihs:fe))
@@ -349,7 +430,7 @@
     ("Rótulo con &elipse (Ø y gasto)" "IHSROTULO") ("Tubería a grosor &real (plano final)" "IHSREAL") ("De&talles tipo..." "IHSDETALLE") ("--")
     ("Cálculos por &sistema" (("Cálculo hidráulico (Hunter)" "IHSCALCAF") ("Cálculo sanitario (UD)" "IHSCALCSAN")
                               ("Cálculo pluvial" "IHSCALCPLU") ("Cálculo gas L.P. (Pole)" "IHSCALCGAS")))
-    ("&Nudos (tees) y puntos de revisión" "IHSNUDOS") ("&CALCULAR TODO con Instalaciones NTC" "IHSCALCULAR")
+    ("&Nudos (tees) y puntos de revisión" "IHSNUDOS") ("C&riterios de cálculo..." "IHSCRITERIOS") ("&CALCULAR TODO con Instalaciones NTC" "IHSCALCULAR")
     ("Ubicar motor de cálculo..." "IHSMOTOR") ("--")
     ("Doc&umentación" (("Cuadro de simbología" "IHSSIMBOLOGIA") ("Notas generales" "IHSNOTAS") ("Tablas de referencia" "IHSTABLAS")
                        ("Cédula de materiales" "IHSCEDULA") ("Recuadro de re&visión" "IHSREVISION")
@@ -474,6 +555,7 @@
       "IHSAREA        Área de azotea (m2) que capta cada coladera pluvial, para el cálculo con IHSCALCULAR"
       "IHSCALCGAS     Caída de presión gas L.P. por tramos, fórmula de Pole (NOM-004-SEDG)"
       "IHSNIVELES     Marcos de planta: nombre, N.P.T., entrepiso y punto base común por nivel"
+      "IHSCRITERIOS   Criterios de cálculo (velocidades, pérdidas, retorno, calentador, bombas, gas...) guardados en el dibujo"
       "IHSCALCULAR    Calcula TODA la red con Instalaciones NTC y regresa Ø, registros, presiones,"
       "               marcas de revisión, memoria Word y proyecto .hidro"
       "IHSMOTOR       Ubica ihs_puente.exe (o ihs_puente.py y el comando de Python)"

@@ -2,6 +2,13 @@
 
 El número de versión aparece al cargar la aplicación ("IHS v2.2.0 cargado") y en el menú principal (comando IHS).
 
+## v2.2.6 – 9 dic 2026
+
+**Criterios de cálculo dentro de AutoCAD** (motor sin cambios)
+- Ventana nueva «Criterios de cálculo» (comando IHSCRITERIOS, menú y botón en IHSCONFIG): los 75 criterios del motor que antes solo se cambiaban en el programa aparte (velocidades máximas, pérdidas locales, norma y fórmula de fricción, retorno de agua caliente, calentador, bombas e hidroneumático, cárcamo, alturas, gas, rangos de colores). Por grupo, con el valor del programa a la vista; los cambiados se marcan con * y se guardan en el dibujo.
+- La intensidad de lluvia y el % de longitud por conexiones de gas de IHSCONFIG ahora sí llegan al motor (antes el motor usaba 150 mm/h y 20 % por su cuenta).
+- Desde el MCP: `ihs_configurar({"P:vmax_af": 2.5})`; un criterio en el valor del programa se borra del dibujo.
+
 ## v2.2.5 – 8 dic 2026
 
 **Cambio de escala con anotativos activados** (API 1.10; motor sin cambios)
