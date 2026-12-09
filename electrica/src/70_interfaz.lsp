@@ -64,12 +64,12 @@
   ok)
 (defun c:IELCONFIG (/ h0 fs0)
   (iel:start '())
-  (setq h0 (list (iel:cfg "TXH" 2.0) (iel:esc) (iel:cfg "UNI" "m")) fs0 (iel:fsimb))
+  (setq h0 (list (iel:cfg "TXH" 2.0) (iel:esc) (iel:cfg "UNI" "m") (iel:cfg "FSIMB" 1.0)) fs0 (iel:fsimb))
   (if (iel:dlg-cfg)
     (progn
       (iel:escala-vars)
       ;; si cambió la altura de texto o la escala, las etiquetas de circuito se ajustan solas
-      (if (not (equal h0 (list (iel:cfg "TXH" 2.0) (iel:esc) (iel:cfg "UNI" "m"))))
+      (if (not (equal h0 (list (iel:cfg "TXH" 2.0) (iel:esc) (iel:cfg "UNI" "m") (iel:cfg "FSIMB" 1.0))))
         (princ (strcat "\n" (iel:cambio-escala fs0))))
       (princ (strcat "\nConfiguración guardada en el dibujo. Escala 1:" (itoa (fix (iel:esc)))
                      ", sistema " (iel:cfg "SISTEMA" "1F-3H") " " (iel:num (iel:cfg "VFF" 220.0)) "/"

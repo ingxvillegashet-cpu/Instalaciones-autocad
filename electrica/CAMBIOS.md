@@ -1,5 +1,9 @@
 # IEL – Registro de versiones
 
+## v0.5.1 – 9 dic 2026
+- Símbolos de respaldo (luminarias, apagadores, control de ventilador, fotocelda) todos del mismo tamaño: círculo de 5 mm de diámetro en el plano, con puntos más grandes en los apagadores. Antes cada luminaria tomaba el factor de su bloque del catálogo (AFRODITA salía 3 veces más grande que el downlight). Los ya dibujados se ajustan solos al abrir el dibujo (con sus atributos en su lugar).
+- Cambiar el factor de tamaño de símbolos en IELCONFIG también reescala lo ya dibujado.
+
 ## v0.5.0 – 9 dic 2026
 - **Minisplit**: tipo de salida MINISPLIT (unidad condensadora, fuerza, 2 polos) con su símbolo: rectángulo con ventilador y «MS». Va en la planta de azotea.
 - **Tubería que sube o baja entre plantas** (`iel:api-tiro`, API 1.2): círculo con punto y flecha hacia fuera (sube) o hacia dentro (baja), con etiqueta «SUBE A AZOTEA  TA.14-16  4-12, 1-12d  Ø16 mm» y diámetro por llenado. Capa IE-CANLZ-SIMB. Salen en la simbología.
