@@ -25,6 +25,7 @@ INSTRUCCIONES = """Controla el AutoCAD 2027 de XAVIER con su programa IHS (hidr�
 - Para acomodar tuberías ya dibujadas usa ihs_modificar_tuberia (conserva sus datos); no las borres y redibujes.
 - Para ver muros y paños usa autocad_leer_arquitectura (solo lectura) en una ventana chica.
 - Nomenclatura de tuberías en grupo: ihs_rotulo (elipse + texto), en lugar de etiquetas sueltas encimadas.
+- Para cambiar niveles o medida de un registro usa ihs_modificar_registro (no lo borres y vuelvas a poner).
 - Pluvial: áreas tributarias = polilíneas cerradas en la capa IP-AREA-TRIB, una por coladera; revisa con
   ihs_areas_tributarias y escribe con aplicar=True. Para cambiar datos de un símbolo usa ihs_modificar_simbolo.
 - Nunca uses comandos del modelador 3D (BOX, EXTRUDE, REGION, etc.): truenan AutoCAD en esta PC.
@@ -97,13 +98,20 @@ def _f_modificar_simbolo(handle: str, area=None, atributos=None) -> str:
     return forma("ihs:api-simb-mod", str(handle), o)
 
 
+def _f_modificar_registro(handle: str, nt=None, na=None, medida=None, tipo=None, limpiar=None) -> str:
+    o = opciones(nt=None if nt is None else float(nt), na=None if na is None else float(na), med=medida, tipo=tipo,
+                 limpiar="T" if limpiar else None)
+    return forma("ihs:api-reg-mod", str(handle), o)
+
+
 def _f_rotulo(p1: Punto, p2: Punto, texto_en: Punto, quitar_etiquetas=None) -> str:
     o = opciones(quitar_etq=None if quitar_etiquetas is None else ("T" if quitar_etiquetas else "NO"))
     return forma("ihs:api-rotulo", list(map(float, p1)), list(map(float, p2)), list(map(float, texto_en)), o)
 
 
 _LOTE = {"tuberia": _f_tuberia, "mueble": _f_mueble, "simbolo": _f_simbolo, "registro": _f_registro,
-         "modificar": _f_modificar, "rotulo": _f_rotulo, "modificar_simbolo": _f_modificar_simbolo}
+         "modificar": _f_modificar, "rotulo": _f_rotulo, "modificar_simbolo": _f_modificar_simbolo,
+         "modificar_registro": _f_modificar_registro}
 
 
 # ---------------------------------------------------------------- herramientas
@@ -185,9 +193,10 @@ def ihs_registro(punto: Punto, tipo: Optional[str] = None, nt: Optional[float] =
 @app.tool()
 def ihs_lote(operaciones: list[dict[str, Any]]) -> dict:
     """Varias piezas en un solo paso de deshacer. Cada operación:
-    {"operacion": "tuberia"|"mueble"|"simbolo"|"registro"|"modificar"|"modificar_simbolo"|"rotulo", ...los mismos
+    {"operacion": "tuberia"|"mueble"|"simbolo"|"registro"|"modificar"|"modificar_simbolo"|"modificar_registro"|"rotulo",
+    ...los mismos
     parámetros que la herramienta} ("modificar" = ihs_modificar_tuberia, "modificar_simbolo" = ihs_modificar_simbolo,
-    "rotulo" = ihs_rotulo).
+    "modificar_registro" = ihs_modificar_registro, "rotulo" = ihs_rotulo).
     En un mueble, "tipo" es el de la salida (AF, AC, AFAC, DES). Si una falla, las demás siguen."""
     formas = []
     for i, op in enumerate(operaciones):
@@ -199,7 +208,7 @@ def ihs_lote(operaciones: list[dict[str, Any]]) -> dict:
         if not f:
             return {"ok": False,
                     "error": f"Operación {i + 1}: falta \"operacion\" (tuberia, mueble, simbolo, registro, modificar, "
-                             "modificar_simbolo o rotulo)."}
+                             "modificar_simbolo, modificar_registro o rotulo)."}
         try:
             formas.append(f(**op))
         except TypeError as e:
@@ -264,6 +273,20 @@ def ihs_modificar_simbolo(handle: str, area: Optional[float] = None,
     if area is None and not atributos:
         return {"ok": False, "error": "Indique area o atributos."}
     return _ejecutar(_f_modificar_simbolo(handle, area, atributos))
+
+
+@app.tool()
+def ihs_modificar_registro(handle: str, nt: Optional[float] = None, na: Optional[float] = None,
+                           medida: Optional[str] = None, tipo: Optional[str] = None,
+                           limpiar: Optional[bool] = None) -> dict:
+    """Cambia un registro (IHSREG) ya puesto sin borrarlo: conserva handle, punto, giro y número (R-1...) y rehace su
+    etiqueta en el mismo lugar. nt/na: nivel de tapa y de arrastre (m); medida: interior "50x70" (cm); tipo: C ciego
+    o K con coladera. Avisa si la medida ya no corresponde a la profundidad. limpiar=True borra etiquetas sueltas
+    repetidas del mismo número a menos de 3 m (p. ej. las que quedaron de un registro borrado y vuelto a poner).
+    Para bajar o subir toda una línea usa ihs_lote con "modificar_registro"."""
+    if all(v is None for v in (nt, na, medida, tipo)) and not limpiar:
+        return {"ok": False, "error": "Indique nt, na, medida, tipo o limpiar."}
+    return _ejecutar(_f_modificar_registro(handle, nt, na, medida, tipo, limpiar))
 
 
 @app.tool()

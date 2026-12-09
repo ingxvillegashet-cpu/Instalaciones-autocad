@@ -6,7 +6,7 @@
 ;;;  Comando principal: IHS
 ;;; ===========================================================================
 (vl-load-com)
-(setq *ihs-ver* "2.2.2")
+(setq *ihs-ver* "2.2.3")
 (setq *ihs-acad* (vlax-get-acad-object))
 (defun ihs:doc () (vla-get-activedocument *ihs-acad*))
 (defun ihs:space () (vla-get-block (vla-get-activelayout (ihs:doc))))
@@ -8342,7 +8342,7 @@ Consumo diario del dibujo: " (nth 1 l) " L/día."))))
 ;;;  Nada de este archivo usa el modelador 3D (sin sólidos, regiones ni superficies).
 ;;; ===========================================================================
 
-(setq *ihs-api-ver* "1.7")
+(setq *ihs-api-ver* "1.8")
 (setq *ihs-api* nil)
 (setq *ihs-api-opts* nil)
 (setq *ihs-api-avisos* nil)
@@ -8355,7 +8355,7 @@ Consumo diario del dibujo: " (nth 1 l) " L/día."))))
   '(ihs:api-version ihs:api-catalogo ihs:api-info ihs:api-config ihs:api-tub ihs:api-mueble
     ihs:api-simb ihs:api-reg ihs:api-borrar ihs:api-mover-tub ihs:api-geom ihs:api-rotulo ihs:api-rotulos
     ihs:api-borrar-rotulo ihs:api-equipos ihs:api-equipo ihs:api-quitar ihs:api-calcular ihs:api-lote
-    ihs:api-polis ihs:api-simb-mod ihs:api-areas-trib))
+    ihs:api-polis ihs:api-simb-mod ihs:api-areas-trib ihs:api-reg-mod))
 
 ;;; ---------------------------------------------------------------------------
 ;;;  Utilerías
@@ -9201,6 +9201,76 @@ Consumo diario del dibujo: " (nth 1 l) " L/día."))))
         (if (ihs:api-sino (ihs:api-get opts "flu" nil)) (foreach x (ihs:flechas-de e) (entdel x) (setq m (1+ m)))))
       (ihs:api-aviso (strcat (ihs:api-txt h) " no es una tubería IHS."))))
   (ihs:api-obj (list (cons "etiquetas" n) (cons "flechas" m))))
+
+;;; ---------------------------------------------------------------------------
+;;;  MODIFICAR UN REGISTRO YA INSERTADO (conserva handle, punto, giro y número)
+;;;  (ihs:api-reg-mod handle opts)
+;;;   opts: nt, na (m), med ("50x70"), tipo (C ciego | K coladera)
+;;;         limpiar (T): borra las otras etiquetas sueltas con el mismo número a menos de 3 m
+;;;  Rehace la etiqueta del registro (la más cercana que empieza con su número) en el mismo lugar.
+;;; ---------------------------------------------------------------------------
+;; etiquetas MTEXT de la capa lay que empiezan con «R-n\P», ordenadas por distancia a p: ((dist ent) ...)
+(defun ihs:api-reg-etqs (num lay p / ss i t1 s r)
+  (if (setq ss (ssget "_X" (list '(0 . "MTEXT") '(410 . "Model") (cons 8 lay))))
+    (repeat (setq i (sslength ss))
+      (setq t1 (ssname ss (setq i (1- i))) s (cdr (assoc 1 (entget t1))))
+      (if (= (substr s 1 (+ 2 (strlen num))) (strcat num "\\P"))
+        (setq r (cons (list (distance (list (car p) (cadr p)) (list (car (cdr (assoc 10 (entget t1)))) (cadr (cdr (assoc 10 (entget t1)))))) t1) r)))))
+  (vl-sort r '(lambda (a b) (< (car a) (car b)))))
+(defun ihs:api-reg-mod (h opts / e ed x num nt0 na0 med0 tp0 nt na med tp prof nm lay p etqs lbl n2 q)
+  (setq e (ihs:api-ent h) ed (entget e '("IHS_REG"))
+        x (cdr (assoc "IHS_REG" (cdr (assoc -3 ed)))))
+  (if (not (and (= (cdr (assoc 0 ed)) "INSERT") x))
+    (ihs:api-falla (strcat "El handle " (ihs:api-txt h) " no es un registro IHS.")))
+  (setq num (cdr (nth 0 x)) nt0 (cdr (nth 1 x)) na0 (cdr (nth 2 x)) med0 (cdr (nth 3 x))
+        tp0 (ihs:reg-tipo (cdr (assoc 2 ed))) lay (cdr (assoc 8 ed)) p (cdr (assoc 10 ed)))
+  (setq nt (ihs:api-num (ihs:api-get opts "nt" nil) nt0)
+        na (ihs:api-num (ihs:api-get opts "na" nil) na0)
+        tp (strcase (ihs:api-txt (ihs:api-get opts "tipo" tp0)))
+        tp (if (wcmatch tp "K*,COL*") "K" "C")
+        prof (- nt na))
+  (if (<= prof 0) (ihs:api-falla "El nivel de arrastre N.A. debe quedar abajo del nivel de tapa N.T."))
+  (setq med (cond ((ihs:api-get opts "med" nil)
+                   (cond ((ihs:reg-medtxt (ihs:api-txt (ihs:api-get opts "med" nil))))
+                         (T (ihs:api-falla "Medida no entendida: use «50x70» (cm)."))))
+                  (T med0)))
+  (if (> prof 1.8)
+    (ihs:api-aviso (strcat "Profundidad " (rtos prof 2 2) " m > 1.80 m: se recomienda POZO DE VISITA.")))
+  (if (and (not (ihs:api-get opts "med" nil))
+           (/= med (cond ((<= prof 1.0) "40X60") ((<= prof 1.5) "50X70") (T "60X80"))))
+    (ihs:api-aviso (strcat num ": con " (rtos prof 2 2) " m de profundidad la medida sugerida es "
+                           (cond ((<= prof 1.0) "40X60") ((<= prof 1.5) "50X70") (T "60X80"))
+                           "; se conserva " med " (use «med» para cambiarla).")))
+  (ihs:capa-desbloquear lay)
+  ;; bloque nuevo si cambia la medida o el tipo
+  (setq nm (strcat "IHS_REG" med "_" tp))
+  (if (/= (strcase nm) (strcase (cdr (assoc 2 ed))))
+    (progn (ihs:defblk nm)
+           (setq ed (entget e))
+           (entmod (subst (cons 2 nm) (assoc 2 ed) ed))))
+  (entmod (append (entget e) (list (list -3 (list "IHS_REG" (cons 1000 num) (cons 1040 nt) (cons 1040 na) (cons 1000 med))))))
+  (entupd e)
+  ;; etiqueta
+  (setq lbl (strcat num "\\P" (ihs:reg-medm med) " (interior)" (if (= tp "K") " c/coladera" "")
+                    "\\PN.T. " (ihs:nivstr nt) "\\PN.A. " (ihs:nivstr na))
+        etqs (ihs:api-reg-etqs num lay p) n2 0)
+  (if etqs
+    (progn
+      (setq q (entget (cadr (car etqs))))
+      (entmod (subst (cons 1 lbl) (assoc 1 q) q))
+      (if (ihs:api-sino (ihs:api-get opts "limpiar" nil))
+        (foreach d (cdr etqs)
+          (if (< (car d) (* 3.0 (ihs:u))) (progn (entdel (cadr d)) (setq n2 (1+ n2)))))))
+    (progn
+      (ihs:mtxt (polar p 0.0 (* 0.6 (ihs:u))) (* 0.9 (ihs:txh)) 0.0 lbl lay)
+      (ihs:api-aviso (strcat num ": no se encontró su etiqueta; se puso una nueva junto al registro."))))
+  (if (and (cdr etqs) (= n2 0))
+    (ihs:api-aviso (strcat num ": hay " (itoa (1- (length etqs))) " etiqueta(s) más con el mismo número; use «limpiar» para borrar las que estén a menos de 3 m.")))
+  (ihs:api-obj (list (cons "handle" (ihs:handle e)) (cons "num" num) (cons "medida" med) (cons "tipo" tp)
+                     (cons "nt" nt) (cons "na" na) (cons "prof" (ihs:api-r prof))
+                     (cons "nt_anterior" nt0) (cons "na_anterior" na0)
+                     (cons "etiqueta" (if etqs (ihs:handle (cadr (car etqs)))))
+                     (cons "etiquetas_borradas" n2))))
 
 ;;; ---------------------------------------------------------------------------
 ;;;  POLILÍNEAS DEL DIBUJO (solo lectura): áreas tributarias, zonas, paños

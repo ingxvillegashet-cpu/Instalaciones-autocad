@@ -26,6 +26,7 @@ regresa a Claude. Todo lo de una llamada se deshace con un solo `U`.
 | `autocad_leer_arquitectura` | solo lectura: líneas de muros/ejes en una ventana (también dentro de xrefs y bloques) |
 | `autocad_leer_polilineas` | solo lectura: polilíneas completas del dibujo por capa (área en m², perímetro, centroide, vértices con bulge) |
 | `ihs_modificar_simbolo` | cambia el área de una coladera pluvial o los atributos de un símbolo sin borrarlo |
+| `ihs_modificar_registro` | cambia N.T., N.A., medida o tipo de un registro ya puesto y rehace su etiqueta |
 | `ihs_areas_tributarias` | asigna a cada coladera pluvial el área de la polilínea cerrada que la contiene (capa IP-AREA-TRIB); primero solo revisa |
 | `ihs_rotulo` / `ihs_rotulos` / `ihs_borrar_rotulo` | rótulo de grupo con elipse (como IHSROTULO), lista y borra |
 | `ihs_quitar_etiquetas` | quita etiquetas sueltas o flechas de tuberías |
