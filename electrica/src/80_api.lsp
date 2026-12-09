@@ -241,7 +241,7 @@
 
 ;; (iel:api-config (("ESC" . 75) ("TXH" . 2.0) ...)) -> valores anteriores
 (defun iel:api-config (al / ant k v h0 fs0)
-  (setq h0 (list (iel:cfg "TXH" 2.0) (iel:esc) (iel:cfg "UNI" "m")) fs0 (iel:fsimb))
+  (setq h0 (list (iel:cfg "TXH" 2.0) (iel:esc) (iel:cfg "UNI" "m") (iel:cfg "FSIMB" 1.0)) fs0 (iel:fsimb))
   (foreach p al
     (if (and (listp p) (= (type (car p)) 'STR))
       (progn
@@ -262,7 +262,7 @@
         (setq ant (cons (cons k (iel:cfg k nil)) ant))
         (iel:setcfg k v))))
   (iel:escala-vars)
-  (if (not (equal h0 (list (iel:cfg "TXH" 2.0) (iel:esc) (iel:cfg "UNI" "m"))))
+  (if (not (equal h0 (list (iel:cfg "TXH" 2.0) (iel:esc) (iel:cfg "UNI" "m") (iel:cfg "FSIMB" 1.0))))
     (iel:api-aviso (iel:cambio-escala fs0)))
   (iel:api-obj (reverse ant)))
 
