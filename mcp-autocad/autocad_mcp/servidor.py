@@ -25,6 +25,7 @@ INSTRUCCIONES = """Controla el AutoCAD 2027 de XAVIER con su programa IHS (hidr�
 - Para acomodar tuberías ya dibujadas usa ihs_modificar_tuberia (conserva sus datos); no las borres y redibujes.
 - Para ver muros y paños usa autocad_leer_arquitectura (solo lectura) en una ventana chica.
 - Nomenclatura de tuberías en grupo: ihs_rotulo (elipse + texto), en lugar de etiquetas sueltas encimadas.
+- Para cambiar pendiente, diámetro o material de una tubería usa ihs_datos_tuberia (no la borres y redibujes).
 - Para cambiar niveles o medida de un registro usa ihs_modificar_registro (no lo borres y vuelvas a poner).
 - Pluvial: áreas tributarias = polilíneas cerradas en la capa IP-AREA-TRIB, una por coladera; revisa con
   ihs_areas_tributarias y escribe con aplicar=True. Para cambiar datos de un símbolo usa ihs_modificar_simbolo.
@@ -104,6 +105,16 @@ def _f_modificar_registro(handle: str, nt=None, na=None, medida=None, tipo=None,
     return forma("ihs:api-reg-mod", str(handle), o)
 
 
+def _f_datos_tuberia(handle: str, pendiente=None, nivel_inicio=None, nivel_final=None, diametro=None,
+                     material=None, fijo=None, tramo=None, clave=None) -> str:
+    o = opciones(pend=None if pendiente is None else float(pendiente),
+                 ni=None if nivel_inicio is None else float(nivel_inicio),
+                 nf=None if nivel_final is None else float(nivel_final),
+                 dia=None if diametro is None else str(diametro), mat=material,
+                 fijo=None if fijo is None else ("T" if fijo else "NO"), tramo=tramo, clave=clave)
+    return forma("ihs:api-tub-datos", str(handle), o)
+
+
 def _f_rotulo(p1: Punto, p2: Punto, texto_en: Punto, quitar_etiquetas=None) -> str:
     o = opciones(quitar_etq=None if quitar_etiquetas is None else ("T" if quitar_etiquetas else "NO"))
     return forma("ihs:api-rotulo", list(map(float, p1)), list(map(float, p2)), list(map(float, texto_en)), o)
@@ -111,7 +122,8 @@ def _f_rotulo(p1: Punto, p2: Punto, texto_en: Punto, quitar_etiquetas=None) -> s
 
 _LOTE = {"tuberia": _f_tuberia, "mueble": _f_mueble, "simbolo": _f_simbolo, "registro": _f_registro,
          "modificar": _f_modificar, "rotulo": _f_rotulo, "modificar_simbolo": _f_modificar_simbolo,
-         "modificar_registro": _f_modificar_registro}
+         "modificar_registro": _f_modificar_registro,
+         "datos_tuberia": _f_datos_tuberia}
 
 
 # ---------------------------------------------------------------- herramientas
@@ -193,10 +205,11 @@ def ihs_registro(punto: Punto, tipo: Optional[str] = None, nt: Optional[float] =
 @app.tool()
 def ihs_lote(operaciones: list[dict[str, Any]]) -> dict:
     """Varias piezas en un solo paso de deshacer. Cada operación:
-    {"operacion": "tuberia"|"mueble"|"simbolo"|"registro"|"modificar"|"modificar_simbolo"|"modificar_registro"|"rotulo",
+    {"operacion": "tuberia"|"mueble"|"simbolo"|"registro"|"modificar"|"modificar_simbolo"|"modificar_registro"|"datos_tuberia"|"rotulo",
     ...los mismos
     parámetros que la herramienta} ("modificar" = ihs_modificar_tuberia, "modificar_simbolo" = ihs_modificar_simbolo,
-    "modificar_registro" = ihs_modificar_registro, "rotulo" = ihs_rotulo).
+    "modificar_registro" = ihs_modificar_registro,
+    "datos_tuberia" = ihs_datos_tuberia, "rotulo" = ihs_rotulo).
     En un mueble, "tipo" es el de la salida (AF, AC, AFAC, DES). Si una falla, las demás siguen."""
     formas = []
     for i, op in enumerate(operaciones):
@@ -208,7 +221,7 @@ def ihs_lote(operaciones: list[dict[str, Any]]) -> dict:
         if not f:
             return {"ok": False,
                     "error": f"Operación {i + 1}: falta \"operacion\" (tuberia, mueble, simbolo, registro, modificar, "
-                             "modificar_simbolo, modificar_registro o rotulo)."}
+                             "modificar_simbolo, modificar_registro, datos_tuberia o rotulo)."}
         try:
             formas.append(f(**op))
         except TypeError as e:
@@ -273,6 +286,25 @@ def ihs_modificar_simbolo(handle: str, area: Optional[float] = None,
     if area is None and not atributos:
         return {"ok": False, "error": "Indique area o atributos."}
     return _ejecutar(_f_modificar_simbolo(handle, area, atributos))
+
+
+@app.tool()
+def ihs_datos_tuberia(handle: str, pendiente: Optional[float] = None, nivel_inicio: Optional[float] = None,
+                      nivel_final: Optional[float] = None, diametro: Optional[str] = None,
+                      material: Optional[str] = None, fijo: Optional[bool] = None, tramo: Optional[str] = None,
+                      clave: Optional[str] = None) -> dict:
+    """Cambia los datos de una tubería IHS ya dibujada sin moverla ni borrarla (mismo handle): pendiente (%),
+    diámetro (mm), material, fijo, tramo, clave. En drenaje, la pendiente también se puede dar con
+    nivel_inicio y nivel_final (m, en el sentido del flujo): pendiente = desnivel / largo. Rehace sus etiquetas y
+    flechas. Avisa si en drenaje queda abajo de 1 %. Para el trazo usa ihs_modificar_tuberia."""
+    if all(v is None for v in (pendiente, nivel_inicio, nivel_final, diametro, material, fijo, tramo, clave)):
+        return {"ok": False, "error": "Indique qué cambiar: pendiente, niveles, diametro, material, fijo, tramo o clave."}
+    if (nivel_inicio is None) != (nivel_final is None):
+        return {"ok": False, "error": "Dé los dos niveles: nivel_inicio y nivel_final."}
+    if pendiente is not None and nivel_inicio is not None:
+        return {"ok": False, "error": "Use pendiente o niveles, no los dos."}
+    return _ejecutar(_f_datos_tuberia(handle, pendiente, nivel_inicio, nivel_final, diametro, material, fijo,
+                                      tramo, clave))
 
 
 @app.tool()

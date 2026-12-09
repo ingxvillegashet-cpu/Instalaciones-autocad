@@ -157,3 +157,18 @@ def test_modificar_registro(monkeypatch):
     assert capturado["f"] == '(ihs:api-lote ((ihs:api-reg-mod "1185" (("na" . -0.42) ("limpiar" . "T")))))'
     nombres = {t.name for t in asyncio.run(servidor.app.list_tools())}
     assert "ihs_modificar_registro" in nombres
+
+
+def test_datos_tuberia(monkeypatch):
+    assert (servidor._f_datos_tuberia("E7A", nivel_inicio=-0.15, nivel_final=-0.35)
+            == '(ihs:api-tub-datos "E7A" (("ni" . -0.15) ("nf" . -0.35)))')
+    assert (servidor._f_datos_tuberia("F60", pendiente=0.5, diametro=200, fijo=True)
+            == '(ihs:api-tub-datos "F60" (("pend" . 0.5) ("dia" . "200") ("fijo" . "T")))')
+    assert servidor.ihs_datos_tuberia("E7A")["ok"] is False
+    assert servidor.ihs_datos_tuberia("E7A", nivel_inicio=-0.15)["ok"] is False
+    assert servidor.ihs_datos_tuberia("E7A", pendiente=1, nivel_inicio=-0.1, nivel_final=-0.2)["ok"] is False
+    capturado = {}
+    monkeypatch.setattr(servidor, "_ejecutar", lambda f, s=90: capturado.setdefault("f", f) and {"ok": True})
+    servidor.ihs_lote([{"operacion": "datos_tuberia", "handle": "E9A", "nivel_inicio": -0.15, "nivel_final": -0.27}])
+    assert capturado["f"] == '(ihs:api-lote ((ihs:api-tub-datos "E9A" (("ni" . -0.15) ("nf" . -0.27)))))'
+    assert "ihs_datos_tuberia" in {t.name for t in asyncio.run(servidor.app.list_tools())}
