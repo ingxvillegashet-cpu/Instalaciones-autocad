@@ -18,7 +18,7 @@
 ;;;  Nada de este archivo usa el modelador 3D (sin sólidos, regiones ni superficies).
 ;;; ===========================================================================
 
-(setq *ihs-api-ver* "1.9")
+(setq *ihs-api-ver* "1.10")
 (setq *ihs-api* nil)
 (setq *ihs-api-opts* nil)
 (setq *ihs-api-avisos* nil)
@@ -247,7 +247,8 @@
                     *ihs-simbolos*)))))
 
 ;; cambia la configuración del dibujo: (("ESC" . 50) ("UNI" . "m") ("UMC" . "PUB") ...). Devuelve los valores anteriores.
-(defun ihs:api-config (al / ant esc)
+(defun ihs:api-config (al / ant esc fe0 uni0 n)
+  (setq fe0 (ihs:fe) uni0 (ihs:cfg "UNI" "m"))
   (foreach p al
     (if (and (listp p) (= (type (car p)) 'STR))
       (progn
@@ -255,6 +256,11 @@
         (if (member (strcase (car p)) '("ESC" "UNI")) (setq esc T))
         (ihs:setcfg (strcase (car p)) (cdr p)))))
   (if esc (ihs:escala-vars))
+  ;; cambio de escala (mismas unidades): los textos y símbolos no anotativos se ajustan al nuevo tamaño
+  (if (and esc (= uni0 (ihs:cfg "UNI" "m")) (not (equal fe0 (ihs:fe) 1e-9)))
+    (progn
+      (setq n (ihs:reescalar (/ (ihs:fe) fe0)))
+      (if (> n 0) (ihs:api-aviso (strcat (itoa n) " texto(s) y símbolo(s) no anotativos ajustados a la escala nueva.")))))
   (ihs:api-obj (reverse ant)))
 
 ;;; ---------------------------------------------------------------------------

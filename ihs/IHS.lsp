@@ -6,7 +6,7 @@
 ;;;  Comando principal: IHS
 ;;; ===========================================================================
 (vl-load-com)
-(setq *ihs-ver* "2.2.4")
+(setq *ihs-ver* "2.2.5")
 (setq *ihs-acad* (vlax-get-acad-object))
 (defun ihs:doc () (vla-get-activedocument *ihs-acad*))
 (defun ihs:space () (vla-get-block (vla-get-activelayout (ihs:doc))))
@@ -510,9 +510,20 @@
 ;;; IHSANOTATIVO - activa los objetos anotativos y convierte lo ya dibujado
 (defun c:IHSANOTATIVO (/ k r nm s ss)
   (ihs:start '())
-  (initget "Convertir Escala Quitar Desactivar")
-  (setq k (getkword "\nTextos y símbolos anotativos [Convertir el dibujo/agregar Escala/Quitar escala/Desactivar] <Convertir>: "))
+  (initget "Convertir Escala Quitar Ajustar Desactivar")
+  (setq k (getkword "\nTextos y símbolos anotativos [Convertir el dibujo/agregar Escala/Quitar escala/Ajustar a la escala actual/Desactivar] <Convertir>: "))
   (cond
+    ((= k "Ajustar")
+     (setq s (ihs:escala-vieja))
+     (setq s (getint (strcat "\nEscala a la que quedaron los textos y símbolos que no cambian  1:<"
+                             (itoa (fix (+ 0.5 (/ (cond (s) ((ihs:fe))) (ihs:u) 0.001)))) ">: "))
+           s (if s (* s (ihs:u) 0.001) (ihs:escala-vieja)))
+     (if (and s (not (equal s (ihs:fe) 1e-9)))
+       (progn
+         (princ (strcat "\n" (itoa (ihs:ajustar-escala s)) " texto(s) y símbolo(s) llevados a 1:" (itoa (fix (ihs:esc))) "."))
+         (ihs:actualizar-etq T)
+         (ihs:marcar-nudos))
+       (princ "\nTodo está a la escala actual; no hay nada que ajustar.")))
     ((= k "Quitar")
      (setq s (getint (strcat "\nEscala que se quita a los objetos  1:<" (itoa (fix (ihs:esc))) ">: ")))
      (if (not s) (setq s (fix (ihs:esc))))
@@ -580,6 +591,48 @@
               (setq n (1+ n))))))))
   n)
 
+;; escala (unidades por mm de papel) a la que quedaron los símbolos IHS no anotativos que no están a la actual:
+;; la más repetida. nil si todos están a la escala actual.
+(defun ihs:escala-vieja (/ ss i e o s n l x)
+  (if (setq ss (ssget "_X" (list '(410 . "Model") '(0 . "INSERT") (cons 8 *ihs-capas-escala*))))
+    (progn
+      (setq i 0)
+      (repeat (sslength ss)
+        (setq e (ssname ss i) i (1+ i) n (ihs:blk-ihs e))
+        (if (and (ihs:simb n) (not (wcmatch n "IHS_REG*")) (not (ihs:es-anot e)))
+          (progn
+            (setq s (abs (cdr (assoc 41 (entget e)))))
+            (if (not (equal s (ihs:fe) (* 1e-3 (ihs:fe))))
+              (if (setq x (assoc (rtos s 2 6) l))
+                (setq l (subst (cons (car x) (1+ (cdr x))) x l))
+                (setq l (cons (cons (rtos s 2 6) 1) l)))))))))
+  (if l (atof (car (car (vl-sort l '(lambda (a b) (> (cdr a) (cdr b)))))))))
+
+;; lleva a la escala actual los textos y símbolos no anotativos que quedaron a la escala fe0
+;; (unidades por mm de papel). Símbolos: los que están a fe0. Textos: los que a fe0 miden 1.2-6 mm de papel
+;; y a la escala actual no. Los registros no se tocan (van a tamaño real).
+(defun ihs:ajustar-escala (fe0 / k ss i e ed typ o p n h fe)
+  (setq fe (ihs:fe) k (/ fe fe0) n 0)
+  (if (setq ss (ssget "_X" (list '(410 . "Model") '(0 . "TEXT,MTEXT,INSERT") (cons 8 *ihs-capas-escala*))))
+    (progn
+      (setq i 0)
+      (repeat (sslength ss)
+        (setq e (ssname ss i) i (1+ i) ed (entget e) typ (cdr (assoc 0 ed)) o (vlax-ename->vla-object e))
+        (if (and (not (ihs:es-anot e))
+                 (if (= typ "INSERT")
+                   (and (not (wcmatch (ihs:blk-ihs e) "IHS_REG*"))
+                        (equal (abs (cdr (assoc 41 ed))) fe0 (* 1e-3 fe0)))
+                   (progn
+                     (setq h (cdr (assoc 40 ed)))
+                     (and h (<= 1.2 (/ h fe0) 6.0) (not (<= 1.2 (/ h fe) 6.0))))))
+          (progn
+            (setq p (if (and (= typ "TEXT") (/= (vla-get-alignment o) 0))
+                      (vlax-get o 'TextAlignmentPoint)
+                      (vlax-get o 'InsertionPoint)))
+            (if (not (vl-catch-all-error-p (vl-catch-all-apply 'vla-scaleentity (list o (vlax-3d-point p) k))))
+              (setq n (1+ n))))))))
+  n)
+
 ;; se llama desde IHSCONFIG cuando cambia la escala
 (defun ihs:cambio-escala (fe0 / k)
   (cond
@@ -587,7 +640,11 @@
      (setq *ihs-anot-listo* nil)
      (ihs:anot-preparar)
      (princ (strcat "\nEscala de anotación actual: " (ihs:esc-nombre (ihs:esc))
-                    ". Los objetos que ya están dibujados conservan sus escalas; agregue la nueva con IHSANOTATIVO > Escala.")))
+                    ". Los objetos anotativos conservan sus escalas; agregue la nueva con IHSANOTATIVO > Escala."))
+     ;; los que no son anotativos (montantes, bombas, salidas y lo dibujado antes de activar anotativos)
+     ;; no cambian con la escala de anotación: se ajustan aquí
+     (princ (strcat "\n" (itoa (ihs:reescalar (/ (ihs:fe) fe0))) " texto(s) y símbolo(s) no anotativos ajustados."))
+     (ihs:marcar-nudos))
     (T
      (initget "Si No")
      (if (/= "No" (getkword "\n¿Ajustar al nuevo tamaño los textos y símbolos ya dibujados? [Si/No] <Si>: "))
@@ -8342,7 +8399,7 @@ Consumo diario del dibujo: " (nth 1 l) " L/día."))))
 ;;;  Nada de este archivo usa el modelador 3D (sin sólidos, regiones ni superficies).
 ;;; ===========================================================================
 
-(setq *ihs-api-ver* "1.9")
+(setq *ihs-api-ver* "1.10")
 (setq *ihs-api* nil)
 (setq *ihs-api-opts* nil)
 (setq *ihs-api-avisos* nil)
@@ -8571,7 +8628,8 @@ Consumo diario del dibujo: " (nth 1 l) " L/día."))))
                     *ihs-simbolos*)))))
 
 ;; cambia la configuración del dibujo: (("ESC" . 50) ("UNI" . "m") ("UMC" . "PUB") ...). Devuelve los valores anteriores.
-(defun ihs:api-config (al / ant esc)
+(defun ihs:api-config (al / ant esc fe0 uni0 n)
+  (setq fe0 (ihs:fe) uni0 (ihs:cfg "UNI" "m"))
   (foreach p al
     (if (and (listp p) (= (type (car p)) 'STR))
       (progn
@@ -8579,6 +8637,11 @@ Consumo diario del dibujo: " (nth 1 l) " L/día."))))
         (if (member (strcase (car p)) '("ESC" "UNI")) (setq esc T))
         (ihs:setcfg (strcase (car p)) (cdr p)))))
   (if esc (ihs:escala-vars))
+  ;; cambio de escala (mismas unidades): los textos y símbolos no anotativos se ajustan al nuevo tamaño
+  (if (and esc (= uni0 (ihs:cfg "UNI" "m")) (not (equal fe0 (ihs:fe) 1e-9)))
+    (progn
+      (setq n (ihs:reescalar (/ (ihs:fe) fe0)))
+      (if (> n 0) (ihs:api-aviso (strcat (itoa n) " texto(s) y símbolo(s) no anotativos ajustados a la escala nueva.")))))
   (ihs:api-obj (reverse ant)))
 
 ;;; ---------------------------------------------------------------------------
