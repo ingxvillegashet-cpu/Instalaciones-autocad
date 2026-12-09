@@ -211,11 +211,9 @@
   (vla-scaleentity obj (vlax-3d-point cc) f)
   (vla-move obj (vlax-3d-point cc) (vlax-3d-point (iel:3d c))))
 
-(defun c:IELSIMBOLOGIA (/ cats k pl filas key x p fe rh lay x0 y e)
-  (iel:start '("ATTREQ"))
-  (setvar "ATTREQ" 0)
-  (initget "Alumbrado Contactos Fuerza Todo")
-  (setq pl (getkword "\n¿Simbología de qué plano? [Alumbrado/Contactos/Fuerza/Todo] <Todo>: "))
+;; cuadro de simbología del plano pl ("Alumbrado" "Contactos" "Fuerza" o nil = todo) con esquina superior
+;; izquierda en p (WCS); con p nil lo pide. Devuelve el número de renglones, o nil si no hay símbolos.
+(defun iel:simbologia (pl p / cats k filas key x fe rh lay x0 y e)
   (setq cats (cond ((= pl "Alumbrado") '("LUM" "APA" "CAJ" "TAB"))
                    ((= pl "Contactos") '("CON" "VYD" "CAJ" "TAB"))
                    ((= pl "Fuerza") '("FZA" "TAB" "TIE"))
@@ -234,11 +232,10 @@
                             filas))))))
   (setq filas (vl-sort filas '(lambda (a b) (if (= (cadr a) (cadr b)) (< (caddr a) (caddr b))
                                               (< (iel:pos (cadr a) cats) (iel:pos (cadr b) cats))))))
-  (if (null filas)
-    (alert "No hay símbolos IEL de ese tipo en el dibujo.")
-    (if (setq p (getpoint "\nEsquina superior izquierda del cuadro de simbología: "))
+  (if filas
+    (if (or p (and (setq p (getpoint "\nEsquina superior izquierda del cuadro de simbología: ")) (setq p (iel:w p))))
       (progn
-        (setq p (iel:w p) fe (iel:fe) rh (* 7.0 fe) lay (iel:capa-k "TABLA") x0 (car p) y (cadr p))
+        (setq fe (iel:fe) rh (* 7.0 fe) lay (iel:capa-k "TABLA") x0 (car p) y (cadr p))
         (iel:rect (list x0 y) (list (+ x0 (* 120 fe)) (- y (* 8 fe))) lay)
         (iel:txt (list (+ x0 (* 60 fe)) (- y (* 4 fe))) (* 1.2 (iel:txh)) 0.0
                  (strcat "SIMBOLOGÍA" (cond ((= pl "Alumbrado") " DE ALUMBRADO") ((= pl "Contactos") " DE CONTACTOS")
@@ -259,5 +256,15 @@
             (iel:ajustar-en (vlax-ename->vla-object e) (list (+ x0 (* 11 fe)) (- y (/ rh 2))) (* 18 fe) (* 5.5 fe)))
           (iel:txt (list (+ x0 (* 30 fe)) (- y (/ rh 2))) (* 0.85 (iel:txh)) 0.0 (itoa (last r)) lay "MC")
           (iel:txt (list (+ x0 (* 40 fe)) (- y (/ rh 2))) (* 0.85 (iel:txh)) 0.0 (strcase (nth 2 r)) lay "ML")
-          (setq y (- y rh))))))
+          (setq y (- y rh)))
+        (length filas))
+      0)))
+
+(defun c:IELSIMBOLOGIA (/ pl)
+  (iel:start '("ATTREQ"))
+  (setvar "ATTREQ" 0)
+  (initget "Alumbrado Contactos Fuerza Todo")
+  (setq pl (getkword "\n¿Simbología de qué plano? [Alumbrado/Contactos/Fuerza/Todo] <Todo>: "))
+  (if (not (iel:simbologia pl nil))
+    (alert "No hay símbolos IEL de ese tipo en el dibujo."))
   (iel:end))

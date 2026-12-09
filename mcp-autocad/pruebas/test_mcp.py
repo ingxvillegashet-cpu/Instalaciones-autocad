@@ -172,3 +172,58 @@ def test_datos_tuberia(monkeypatch):
     servidor.ihs_lote([{"operacion": "datos_tuberia", "handle": "E9A", "nivel_inicio": -0.15, "nivel_final": -0.27}])
     assert capturado["f"] == '(ihs:api-lote ((ihs:api-tub-datos "E9A" (("ni" . -0.15) ("nf" . -0.27)))))'
     assert "ihs_datos_tuberia" in {t.name for t in asyncio.run(servidor.app.list_tools())}
+
+
+# ---------------------------------------------------------------- eléctrica (IEL)
+def test_forma_iel_permitida():
+    assert forma("iel:api-version") == "(iel:api-version)"
+    with pytest.raises(ValueError):
+        forma("iel:otra")
+
+
+def test_ida_y_vuelta_iel_usa_ielapi(tmp_path, monkeypatch):
+    monkeypatch.setattr(puente, "CARPETA_IEL", tmp_path)
+
+    def autocad_falso(cmd):
+        assert cmd == "IELAPI\n"
+        txt = (tmp_path / "entrada.lsp").read_text(encoding="utf-8")
+        assert "(iel:api-version)" in txt
+        rid = txt.split('"')[1]
+        (tmp_path / "salida.json").write_text(json.dumps({"id": rid, "ok": True, "result": {"iel": "0.2.0"}}),
+                                              encoding="utf-8")
+
+    r = puente.llamar("(iel:api-version)", 5, enviar=autocad_falso)
+    assert r["ok"] and r["result"]["iel"] == "0.2.0"
+
+
+def test_herramientas_iel_publicadas():
+    nombres = {t.name for t in asyncio.run(servidor.app.list_tools())}
+    assert {"iel_estado", "iel_catalogo", "iel_info", "iel_configurar", "iel_tablero", "iel_salida",
+            "iel_luminaria", "iel_apagador", "iel_datos", "iel_mover", "iel_borrar", "iel_reconocer",
+            "iel_resumen", "iel_etiquetas", "iel_simbologia", "iel_lote"} <= nombres
+
+
+def test_formas_iel():
+    assert servidor._f_iel_salida("CONT", [2, 4], tablero="TB", circuito=15) == \
+        '(iel:api-salida "CONT" (2.0 4.0) (("tablero" . "TB") ("circuito" . "15")))'
+    assert servidor._f_iel_luminaria("L-01", [1, 1], w=10, zona=3) == \
+        '(iel:api-lum "L-01" (1.0 1.0) (("w" . 10.0) ("zona" . "3")))'
+    assert servidor._f_iel_apagador("APAG1", [0, 0], luminarias=["2A1", "2A5"]) == \
+        '(iel:api-apag "APAG1" (0.0 0.0) (("luminarias" "2A1" "2A5")))'
+    assert servidor._f_iel_tablero([5, 5], clave="TB", activo=False) == \
+        '(iel:api-tablero (5.0 5.0) (("clave" . "TB") ("activo" . "NO")))'
+    assert servidor._f_iel_datos(["2A1"], circuito="3") == '(iel:api-datos ("2A1") (("circuito" . "3")))'
+    assert servidor._f_iel_mover("2A1", dx=0.3) == '(iel:api-mover "2A1" (("dx" . 0.3)))'
+
+
+def test_iel_lote_y_validaciones(monkeypatch):
+    capturado = {}
+    monkeypatch.setattr(servidor, "_ejecutar", lambda f, s=90: capturado.setdefault("f", f) and {"ok": True})
+    servidor.iel_lote([{"operacion": "tablero", "punto": [0, 0], "clave": "TA"},
+                       {"operacion": "salida", "tipo": "CONT", "punto": [1, 0], "circuito": "1"}])
+    assert capturado["f"].startswith("(iel:api-lote ((iel:api-tablero (0.0 0.0)")
+    assert '(iel:api-salida "CONT" (1.0 0.0) (("circuito" . "1")))' in capturado["f"]
+    assert servidor.iel_lote([{"operacion": "tuberia"}])["ok"] is False
+    assert servidor.iel_datos(["2A1"])["ok"] is False
+    assert servidor.iel_mover("2A1", punto=[0, 0], dx=1)["ok"] is False
+    assert servidor.iel_info(p1=[0, 0])["ok"] is False

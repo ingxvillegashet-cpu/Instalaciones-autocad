@@ -1,4 +1,4 @@
-"""Servidor MCP «autocad»: herramientas para dibujar y calcular instalaciones con IHS en AutoCAD 2027.
+"""Servidor MCP «autocad»: herramientas para dibujar y calcular instalaciones con IHS e IEL en AutoCAD 2027.
 
 Arranque (lo hace la app de Claude):  python -m autocad_mcp.servidor
 Coordenadas en el SCU universal y en unidades de dibujo (vea autocad_estado: u_por_metro). Ángulos en grados.
@@ -17,7 +17,8 @@ from . import __version__
 from .lisp import forma, opciones
 from .puente import ErrorAutoCAD, enviar_comando, llamar
 
-INSTRUCCIONES = """Controla el AutoCAD 2027 de XAVIER con su programa IHS (hidráulica, sanitaria, pluvial y gas).
+INSTRUCCIONES = """Controla el AutoCAD 2027 de XAVIER con sus programas IHS (hidráulica, sanitaria, pluvial y gas)
+y IEL (eléctrica).
 - Empieza con autocad_estado (escala, unidades) y ihs_catalogo (sistemas, materiales, diámetros, muebles y símbolos válidos).
 - Coordenadas en el SCU universal y en unidades de dibujo (u_por_metro dice cuántas son 1 m). Ángulos en grados.
 - Gravedad (SAN, VEN, PLU, JAB): dibujar en el sentido del flujo, con pendiente en %.
@@ -30,6 +31,12 @@ INSTRUCCIONES = """Controla el AutoCAD 2027 de XAVIER con su programa IHS (hidr�
 - Pluvial: áreas tributarias = polilíneas cerradas en la capa IP-AREA-TRIB, una por coladera; revisa con
   ihs_areas_tributarias y escribe con aplicar=True. Para cambiar datos de un símbolo usa ihs_modificar_simbolo.
 - Nunca uses comandos del modelador 3D (BOX, EXTRUDE, REGION, etc.): truenan AutoCAD en esta PC.
+ELÉCTRICA (programa IEL, herramientas iel_*):
+- Empieza con iel_estado e iel_catalogo. Primero el tablero (iel_tablero), luego luminarias, apagadores y salidas.
+- Circuito = tablero + número (TB.15). Para armar o cambiar circuitos usa iel_datos sobre las salidas ya puestas.
+- Zona de apagado: la luminaria lleva la misma clave que su apagador (iel_apagador con luminarias=handles).
+- En planos hechos a mano usa iel_reconocer con una ventana de las plantas; revisa con iel_info e iel_resumen.
+- Para acomodar símbolos usa iel_mover; no los borres y vuelvas a poner. Varias piezas: iel_lote.
 """
 
 app = _Servidor("autocad", instructions=INSTRUCCIONES)
@@ -412,6 +419,220 @@ def ihs_calcular(memoria: bool = True, corregir_ids: bool = False, actualizar_bo
     if not memoria:
         o["memoria"] = "NO"
     return _ejecutar(forma("ihs:api-calcular", o), 900)
+
+
+# ================================================================ ELÉCTRICA (IEL)
+# Mismo mecanismo que IHS, con el comando IELAPI y funciones iel:api-*. IEL debe estar cargado en AutoCAD.
+def _pt(p) -> list[float]:
+    return list(map(float, p))
+
+
+def _f_iel_tablero(punto: Punto, clave=None, sistema=None, alimenta_de=None, desc=None, angulo=None,
+                   activo=None) -> str:
+    o = opciones(clave=clave, sistema=sistema, alimenta_de=alimenta_de, desc=desc, ang=angulo,
+                 activo=None if activo is None else ("T" if activo else "NO"))
+    return forma("iel:api-tablero", _pt(punto), o)
+
+
+def _f_iel_salida(tipo: str, punto: Punto, angulo=None, w=None, tablero=None, circuito=None, desc=None,
+                  polos=None) -> str:
+    o = opciones(ang=angulo, w=None if w is None else float(w), tablero=tablero,
+                 circuito=None if circuito is None else str(circuito), desc=desc, polos=polos)
+    return forma("iel:api-salida", tipo, _pt(punto), o)
+
+
+def _f_iel_luminaria(bloque: str, punto: Punto, angulo=None, w=None, tablero=None, circuito=None,
+                     zona=None) -> str:
+    o = opciones(ang=angulo, w=None if w is None else float(w), tablero=tablero,
+                 circuito=None if circuito is None else str(circuito), zona=None if zona is None else str(zona))
+    return forma("iel:api-lum", bloque, _pt(punto), o)
+
+
+def _f_iel_apagador(tipo: str, punto: Punto, angulo=None, zona=None, igual=None, luminarias=None) -> str:
+    o = opciones(ang=angulo, zona=None if zona is None else str(zona), igual=igual, luminarias=luminarias or None)
+    return forma("iel:api-apag", tipo, _pt(punto), o)
+
+
+def _f_iel_datos(handles: list[str], w=None, tablero=None, circuito=None, zona=None, desc=None, nombre=None,
+                 polos=None) -> str:
+    o = opciones(w=None if w is None else float(w), tablero=tablero,
+                 circuito=None if circuito is None else str(circuito), zona=None if zona is None else str(zona),
+                 desc=desc, nombre=nombre, polos=polos)
+    return forma("iel:api-datos", list(handles), o)
+
+
+def _f_iel_mover(handle: str, punto=None, dx=None, dy=None, angulo=None) -> str:
+    o = opciones(punto=_pt(punto) if punto else None, dx=None if dx is None else float(dx),
+                 dy=None if dy is None else float(dy), ang=angulo)
+    return forma("iel:api-mover", str(handle), o)
+
+
+_LOTE_IEL = {"tablero": _f_iel_tablero, "salida": _f_iel_salida, "luminaria": _f_iel_luminaria,
+             "apagador": _f_iel_apagador, "datos": _f_iel_datos, "mover": _f_iel_mover}
+
+
+@app.tool()
+def iel_estado() -> dict:
+    """ELÉCTRICA. Estado de IEL en el dibujo abierto: versión, escala, unidades, factor de símbolos, sistema y
+    tensiones, tablero activo y tableros dibujados. Llamar primero para trabajar en eléctrica."""
+    r = _ejecutar(forma("iel:api-version"), 30)
+    r["servidor_mcp"] = __version__
+    return r
+
+
+@app.tool()
+def iel_catalogo() -> dict:
+    """ELÉCTRICA. Valores válidos de IEL: tipos de salida (CONT, CONTEB, GFCI, GFCIEXT, CPISO, CCUB, CBLOSA, C220,
+    PERS, EQUIPO, TVD, VYD, CAJA, ISEG, VARILLA) con su bloque, W y polos; apagadores (APAG1, APAG3, APAG4, CVENT,
+    FOTOC); luminarias (bloques del catálogo y del dibujo) con su W; sistemas (1F-2H, 1F-3H, 2F-3H, 3F-4H);
+    categorías y capas; datos de configuración."""
+    return _ejecutar(forma("iel:api-catalogo"), 60)
+
+
+@app.tool()
+def iel_info(p1: Optional[Punto] = None, p2: Optional[Punto] = None, categoria: Optional[str] = None,
+             tablero: Optional[str] = None) -> dict:
+    """ELÉCTRICA, SOLO LECTURA. Tableros y salidas IEL del modelo: handle, tipo, categoría (LUM, CON, APA, FZA,
+    VYD, CAJ, TIE), bloque, punto, ángulo, capa, w, polos, tablero, circuito, zona, nombre, desc. Filtros: ventana
+    p1-p2, categoria, tablero. sin_datos_iel = símbolos en capas IE- que aún no tienen datos (usar
+    iel_reconocer)."""
+    if (p1 is None) != (p2 is None):
+        return {"ok": False, "error": "La ventana necesita p1 y p2."}
+    o = opciones(p1=_pt(p1) if p1 else None, p2=_pt(p2) if p2 else None, categoria=categoria, tablero=tablero)
+    return _ejecutar(forma("iel:api-info", o), 120)
+
+
+@app.tool()
+def iel_configurar(valores: dict[str, Any]) -> dict:
+    """ELÉCTRICA. Configuración IEL del dibujo: ESC (escala, 75 por omisión), UNI ("m"/"mm"), TXH (altura de
+    texto en mm de papel), FSIMB (factor de símbolos), SEPCTO (separador TB.15), RGB, SISTEMA (1F-3H...),
+    VFF/VFN (tensiones), PROY, UBIC, PROP, DISENO, TABACT (tablero activo). Si cambia escala o texto, ajusta las
+    etiquetas de circuito. Devuelve los valores anteriores."""
+    return _ejecutar(forma("iel:api-config", valores))
+
+
+@app.tool()
+def iel_tablero(punto: Punto, clave: Optional[str] = None, sistema: Optional[str] = None,
+                alimenta_de: Optional[str] = None, desc: Optional[str] = None, angulo: Optional[float] = None,
+                activo: Optional[bool] = None) -> dict:
+    """ELÉCTRICA. Tablero / centro de carga (como IELTABLERO) con su letrero TABLERO "B". clave: TA, TB... (por
+    omisión la siguiente libre); sistema: 1F-2H, 1F-3H, 2F-3H, 3F-4H; alimenta_de: clave del tablero que lo
+    alimenta ("" = acometida); activo (True): queda como tablero de las salidas nuevas."""
+    return _ejecutar(_f_iel_tablero(punto, clave, sistema, alimenta_de, desc, angulo, activo))
+
+
+@app.tool()
+def iel_salida(tipo: str, punto: Punto, angulo: Optional[float] = None, w: Optional[float] = None,
+               tablero: Optional[str] = None, circuito: Optional[str] = None, desc: Optional[str] = None,
+               polos: Optional[int] = None) -> dict:
+    """ELÉCTRICA. Contacto o salida (como IELSALIDA): tipo de iel_catalogo (CONT, GFCI, C220, EQUIPO, VYD, CAJA,
+    VARILLA...). Contactos y equipos llevan w (W o VA; por omisión el último usado), tablero (por omisión el
+    activo) y circuito ("15"; vacío = sin asignar), y su etiqueta TB.15 queda ligada. EQUIPO: desc ("MINISPLIT
+    REC. 1") y polos (1 = 127 V, 2 = 220 V, 3 = trifásico). Ángulo en grados."""
+    return _ejecutar(_f_iel_salida(tipo, punto, angulo, w, tablero, circuito, desc, polos))
+
+
+@app.tool()
+def iel_luminaria(bloque: str, punto: Punto, angulo: Optional[float] = None, w: Optional[float] = None,
+                  tablero: Optional[str] = None, circuito: Optional[str] = None,
+                  zona: Optional[str] = None) -> dict:
+    """ELÉCTRICA. Luminaria (como IELLUM): bloque del catálogo o del dibujo (L-01, L-04, TIRALED, SALIDA PLAFON,
+    VENT-01...), w, tablero, circuito y zona de apagado (la clave del apagador que la controla). Llena los
+    atributos NOMBRE, ZONA y CTO del bloque."""
+    return _ejecutar(_f_iel_luminaria(bloque, punto, angulo, w, tablero, circuito, zona))
+
+
+@app.tool()
+def iel_apagador(tipo: str, punto: Punto, angulo: Optional[float] = None, zona: Optional[str] = None,
+                 igual: Optional[str] = None, luminarias: Optional[list[str]] = None) -> dict:
+    """ELÉCTRICA. Apagador (como IELAPAG): tipo APAG1 (sencillo), APAG3 (3 vías), APAG4, CVENT, FOTOC. zona: clave
+    de apagado (por omisión la siguiente libre); igual: handle de otro apagador para usar su zona (escalera);
+    luminarias: handles de las luminarias que controla (toman la misma zona)."""
+    return _ejecutar(_f_iel_apagador(tipo, punto, angulo, zona, igual, luminarias))
+
+
+@app.tool()
+def iel_datos(handles: list[str], w: Optional[float] = None, tablero: Optional[str] = None,
+              circuito: Optional[str] = None, zona: Optional[str] = None, desc: Optional[str] = None,
+              nombre: Optional[str] = None, polos: Optional[int] = None) -> dict:
+    """ELÉCTRICA. Cambia datos de varias salidas ya puestas sin borrarlas (como IELDATOS): w, tablero, circuito,
+    zona, desc, nombre, polos. Rehace sus etiquetas de circuito. Úsalo para armar circuitos: mismo tablero y
+    número a las salidas del circuito. Devuelve cuántas cambió."""
+    if all(v is None for v in (w, tablero, circuito, zona, desc, nombre, polos)):
+        return {"ok": False, "error": "Indique qué cambiar: w, tablero, circuito, zona, desc, nombre o polos."}
+    return _ejecutar(_f_iel_datos(handles, w, tablero, circuito, zona, desc, nombre, polos))
+
+
+@app.tool()
+def iel_mover(handle: str, punto: Optional[Punto] = None, dx: Optional[float] = None, dy: Optional[float] = None,
+              angulo: Optional[float] = None) -> dict:
+    """ELÉCTRICA. Mueve o gira una salida, luminaria, apagador o tablero sin borrarlo (conserva datos y handle):
+    punto (nuevo punto de inserción) o dx/dy; angulo en grados. Su etiqueta de circuito o letrero se mueve igual."""
+    if punto is not None and (dx is not None or dy is not None):
+        return {"ok": False, "error": "Use punto o dx/dy, no los dos."}
+    if punto is None and dx is None and dy is None and angulo is None:
+        return {"ok": False, "error": "Indique punto, dx/dy o angulo."}
+    return _ejecutar(_f_iel_mover(handle, punto, dx, dy, angulo))
+
+
+@app.tool()
+def iel_borrar(handles: list[str]) -> dict:
+    """ELÉCTRICA. Borra símbolos por handle junto con su etiqueta de circuito o letrero ligado."""
+    return _ejecutar(forma("iel:api-borrar", list(handles)))
+
+
+@app.tool()
+def iel_reconocer(handles: Optional[list[str]] = None, p1: Optional[Punto] = None,
+                  p2: Optional[Punto] = None) -> dict:
+    """ELÉCTRICA. Da datos IEL a un plano dibujado a mano (como IELRECONOCER): luminarias (atributos NOMBRE/ZONA/
+    CTO), apagadores (ZONA), contactos y equipos (toma el texto TB.15 más cercano) y tableros (letrero TABLERO "B").
+    Mejor con una ventana p1-p2 de las plantas: si se revisa todo el modelo también cuenta los símbolos de
+    simbologías y detalles. Devuelve cuántos reconoció."""
+    if (p1 is None) != (p2 is None):
+        return {"ok": False, "error": "La ventana necesita p1 y p2."}
+    o = opciones(handles=list(handles) if handles else None, p1=_pt(p1) if p1 else None, p2=_pt(p2) if p2 else None)
+    return _ejecutar(forma("iel:api-reconocer", o), 180)
+
+
+@app.tool()
+def iel_resumen(csv: bool = False) -> dict:
+    """ELÉCTRICA, SOLO LECTURA (salvo csv). Salidas y carga (W) por tablero y circuito, carga total y salidas sin
+    circuito (como IELRESUMEN). csv=True guarda <dibujo>_circuitos.csv junto al DWG."""
+    return _ejecutar(forma("iel:api-resumen", opciones(csv="T" if csv else None)), 120)
+
+
+@app.tool()
+def iel_etiquetas() -> dict:
+    """ELÉCTRICA. Vuelve a escribir todas las etiquetas de circuito (TB.15) del dibujo (como IELETQ)."""
+    return _ejecutar(forma("iel:api-etiquetas"), 120)
+
+
+@app.tool()
+def iel_simbologia(punto: Punto, plano: str = "Todo") -> dict:
+    """ELÉCTRICA. Cuadro SÍMBOLO / CANTIDAD / DESCRIPCIÓN (como IELSIMBOLOGIA) con esquina superior izquierda en
+    punto. plano: Alumbrado, Contactos, Fuerza o Todo. Devuelve el número de renglones."""
+    return _ejecutar(forma("iel:api-simbologia", _pt(punto), opciones(plano=plano)), 120)
+
+
+@app.tool()
+def iel_lote(operaciones: list[dict[str, Any]]) -> dict:
+    """ELÉCTRICA. Varias piezas en un solo paso de deshacer. Cada operación:
+    {"operacion": "tablero"|"salida"|"luminaria"|"apagador"|"datos"|"mover", ...los mismos parámetros que
+    iel_tablero, iel_salida, iel_luminaria, iel_apagador, iel_datos o iel_mover}. Si una falla, las demás siguen.
+    Ojo: un apagador en el mismo lote no puede usar los handles de luminarias creadas en ese lote; póngalas antes
+    o ligue la zona dando a las luminarias la misma zona."""
+    formas = []
+    for i, op in enumerate(operaciones):
+        op = dict(op)
+        f = _LOTE_IEL.get(str(op.pop("operacion", "") or "").lower())
+        if not f:
+            return {"ok": False, "error": f"Operación {i + 1}: falta \"operacion\" (tablero, salida, luminaria, "
+                                          "apagador, datos o mover)."}
+        try:
+            formas.append(f(**op))
+        except TypeError as e:
+            return {"ok": False, "error": f"Operación {i + 1}: {e}"}
+    return _ejecutar("(iel:api-lote (" + " ".join(formas) + "))", 30 + 10 * len(formas))
 
 
 @app.tool()

@@ -1,15 +1,16 @@
-# MCP para AutoCAD (v0.1.0)
+# MCP para AutoCAD (v0.2.0)
 
-Servidor MCP para que Claude dibuje y calcule en el AutoCAD 2027 de XAVIER. Esta primera versión cubre
-**instalaciones con IHS** (hidráulica, sanitaria, pluvial y gas) a través de su API sin diálogos
-(`../ihs/src/80_api.lsp`). Después se agregan IEL (eléctrica) y estructura.
+Servidor MCP para que Claude dibuje y calcule en el AutoCAD 2027 de XAVIER: **instalaciones con IHS**
+(hidráulica, sanitaria, pluvial y gas, API `../ihs/src/80_api.lsp`) y **eléctricas con IEL** (desde la 0.2.0,
+API `../electrica/src/80_api.lsp`). Después se agrega estructura.
 
 Nada usa el modelador 3D.
 
 ## Cómo funciona
 Claude llama una herramienta → el servidor escribe la petición en `%TEMP%\ihs_api\entrada.lsp` → manda
 `IHSAPI` a AutoCAD por COM → IHS dibuja o calcula → el servidor lee `%TEMP%\ihs_api\salida.json` y se lo
-regresa a Claude. Todo lo de una llamada se deshace con un solo `U`.
+regresa a Claude. Todo lo de una llamada se deshace con un solo `U`. Las herramientas `iel_*` hacen lo mismo con
+`%TEMP%\iel_api\` y el comando `IELAPI` (IEL tiene que estar cargado).
 
 ## Herramientas
 | Herramienta | Qué hace |
@@ -36,6 +37,22 @@ regresa a Claude. Todo lo de una llamada se deshace con un solo `U`.
 | `ihs_configurar` | escala, unidades y demás configuración del dibujo |
 | `ihs_calcular` | IHSCALCULAR completo, con memoria Word y .hidro |
 | `autocad_zoom_extension` | zoom extensión |
+
+### Eléctrica (IEL)
+| Herramienta | Qué hace |
+|---|---|
+| `iel_estado` / `iel_catalogo` | versión, escala, sistema, tableros; tipos de salida, apagadores, luminarias y sistemas válidos |
+| `iel_info` | solo lectura: tableros y salidas con su W, tablero, circuito y zona (filtros por ventana, categoría, tablero) |
+| `iel_configurar` | escala, unidades, altura de texto, sistema, tensiones, datos del proyecto, tablero activo |
+| `iel_tablero` | tablero / centro de carga con su letrero (como IELTABLERO) |
+| `iel_salida` | contactos, 220 V, equipos, voz y datos, cajas, varilla (como IELSALIDA) |
+| `iel_luminaria` | luminaria con W, circuito y zona (como IELLUM) |
+| `iel_apagador` | apagador con su zona y las luminarias que controla (como IELAPAG) |
+| `iel_datos` | cambia W, tablero, circuito, zona, descripción de varias salidas (como IELDATOS) |
+| `iel_mover` / `iel_borrar` | mueve o gira un símbolo con su etiqueta; borra símbolos con su etiqueta |
+| `iel_reconocer` | da datos IEL a un plano hecho a mano (como IELRECONOCER) |
+| `iel_resumen` / `iel_etiquetas` / `iel_simbologia` | resumen por circuito (y CSV), rehace etiquetas TB.15, cuadro de simbología |
+| `iel_lote` | varias piezas eléctricas en un solo deshacer |
 
 ## Instalación (una vez)
 1. IHS instalado desde este repositorio (`ihs\INSTALAR.bat`), con AutoCAD abierto y un dibujo.

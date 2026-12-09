@@ -42,9 +42,9 @@ def lisp(v: Any) -> str:
 
 
 def forma(funcion: str, *args: Any) -> str:
-    """(funcion arg1 arg2 ...) con funcion de la API (ihs:api-*)."""
-    if not funcion.startswith("ihs:api-"):
-        raise ValueError("Solo se llaman funciones ihs:api-*")
+    """(funcion arg1 arg2 ...) con funcion de la API de IHS (ihs:api-*) o de IEL (iel:api-*)."""
+    if not funcion.startswith(("ihs:api-", "iel:api-")):
+        raise ValueError("Solo se llaman funciones ihs:api-* o iel:api-*")
     return "(" + " ".join([funcion] + [lisp(a) for a in args]) + ")"
 
 

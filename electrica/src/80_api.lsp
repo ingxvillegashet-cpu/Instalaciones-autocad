@@ -1,0 +1,522 @@
+;;; ===========================================================================
+;;;  API SIN DIÁLOGOS (para el MCP de AutoCAD y para scripts)
+;;;
+;;;  Lo que hacen IELTABLERO, IELSALIDA, IELLUM, IELAPAG, IELDATOS, IELRECONOCER, IELRESUMEN,
+;;;  IELETQ e IELSIMBOLOGIA, pero con los datos como argumentos: no abre cuadros de diálogo ni
+;;;  pregunta nada en la línea de comandos.
+;;;
+;;;  Uso desde fuera (MCP), igual que IHSAPI pero con su propia carpeta:
+;;;    1) escribir UNA forma LISP en  %TEMP%\iel_api\entrada.lsp, por ejemplo
+;;;         ("id-123" (iel:api-salida "CONT" (2.5 4.0) (("tab" . "TB") ("cto" . "15"))))
+;;;    2) mandar el comando IELAPI a AutoCAD
+;;;    3) leer %TEMP%\iel_api\salida.json : {"id":..,"ok":true|false,"result":..,"error":..,"avisos":[..]}
+;;;  Desde LISP: (iel:api-ejecutar '(iel:api-info nil))  -> cadena JSON
+;;;
+;;;  Seguridad: solo se ejecutan las funciones de *iel-api-funcs*, con APPLY (los argumentos son
+;;;  datos, nunca se evalúan).
+;;;  Coordenadas: SIEMPRE en el SCU universal (WCS), en unidades de dibujo. Ángulos en GRADOS.
+;;;  Nada de este archivo usa el modelador 3D.
+;;; ===========================================================================
+
+(setq *iel-api-ver* "1.0")
+(setq *iel-api* nil)
+(setq *iel-api-avisos* nil)
+(setq *iel-api-msg* nil)
+(setq *iel-api-funcs*
+  '(iel:api-version iel:api-catalogo iel:api-config iel:api-info iel:api-tablero iel:api-salida
+    iel:api-lum iel:api-apag iel:api-datos iel:api-mover iel:api-borrar iel:api-reconocer
+    iel:api-resumen iel:api-etiquetas iel:api-simbologia iel:api-lote))
+
+;;; ---------------------------------------------------------------------------
+;;;  Utilerías
+;;; ---------------------------------------------------------------------------
+(defun iel:api-falla (msg) (setq *iel-api-msg* msg) (exit))
+(defun iel:api-aviso (msg) (setq *iel-api-avisos* (cons msg *iel-api-avisos*)) msg)
+(defun iel:api-obj (al) (cons 'OBJ al))
+(defun iel:api-get (al k def / r)
+  (foreach p (if (listp al) al nil)
+    (if (and (not r) (listp p) (= (type (car p)) 'STR) (= (strcase (car p)) (strcase k)))
+      (setq r p)))
+  (if r (cdr r) def))
+(defun iel:api-txt (x)
+  (cond ((= (type x) 'STR) (vl-string-trim " " x))
+        ((= (type x) 'INT) (itoa x))
+        ((= (type x) 'REAL) (if (equal x (fix x) 1e-9) (itoa (fix x)) (rtos x 2 2)))
+        ((not x) "")
+        (T (vl-princ-to-string x))))
+(defun iel:api-num (x def)
+  (cond ((numberp x) (float x))
+        ((and (= (type x) 'STR) (/= (vl-string-trim " " x) "")) (atof (vl-string-translate "," "." x)))
+        (T def)))
+(defun iel:api-pt (p)
+  (if (and (listp p) (>= (length p) 2) (numberp (car p)) (numberp (cadr p)))
+    (list (float (car p)) (float (cadr p)) (if (numberp (caddr p)) (float (caddr p)) 0.0))
+    (iel:api-falla (strcat "Punto no válido: " (vl-prin1-to-string p) ". Use (x y) en el SCU universal."))))
+;; ángulo en grados de opts -> radianes (def: 0)
+(defun iel:api-ang (opts def / a)
+  (setq a (iel:api-get opts "ang" nil))
+  (if (numberp a) (* pi (/ (float a) 180.0)) def))
+(defun iel:api-sino (x)
+  (cond ((not x) nil)
+        ((= x 'FALSE) nil)
+        ((= (type x) 'STR) (not (member (strcase (vl-string-trim " " x)) '("" "NO" "0" "FALSE" "NIL"))))
+        ((numberp x) (/= x 0))
+        (T T)))
+(defun iel:handle (e) (if e (cdr (assoc 5 (entget e))) ""))
+(defun iel:api-ent (h / e)
+  (if (and (= (type h) 'STR) (setq e (handent h)) (entget e)) e
+    (iel:api-falla (strcat "No existe la entidad con handle " (iel:api-txt h) "."))))
+(defun iel:api-r (x) (/ (fix (+ (* x 1000.0) (if (< x 0) -0.5 0.5))) 1000.0))
+(defun iel:api-ptj (p) (list (iel:api-r (car p)) (iel:api-r (cadr p))))
+(defun iel:api-grados (a) (iel:api-r (* 180.0 (/ a pi))))
+
+;;; ---------------------------------------------------------------------------
+;;;  JSON
+;;; ---------------------------------------------------------------------------
+(defun iel:jnum (x / s)
+  (setq s (rtos (float x) 2 4))
+  (cond ((= (substr s 1 1) ".") (strcat "0" s))
+        ((wcmatch s "-.*") (strcat "-0" (substr s 2)))
+        (T s)))
+(defun iel:jesc (s / r)
+  (setq r "")
+  (foreach c (vl-string->list (if s s ""))
+    (setq r (strcat r (cond ((= c 92) "\\\\") ((= c 34) "\\\"") ((< c 32) " ") (T (chr c))))))
+  (strcat "\"" r "\""))
+(defun iel:api-json (x / l)
+  (cond
+    ((not x) "null")
+    ((= x T) "true")
+    ((= x 'FALSE) "false")
+    ((= x 'VACIO) "[]")
+    ((= (type x) 'STR) (iel:jesc x))
+    ((= (type x) 'INT) (itoa x))
+    ((= (type x) 'REAL) (iel:jnum x))
+    ((= (type x) 'ENAME) (iel:jesc (iel:handle x)))
+    ((and (listp x) (= (car x) 'OBJ))
+     (foreach p (cdr x)
+       (setq l (cons (strcat (iel:jesc (iel:api-txt (car p))) ":" (iel:api-json (cdr p))) l)))
+     (strcat "{" (iel:join (reverse l) ",") "}"))
+    ((and (listp x) (cdr x) (atom (cdr x)))
+     (strcat "[" (iel:api-json (car x)) "," (iel:api-json (cdr x)) "]"))
+    ((listp x)
+     (foreach v x (setq l (cons (iel:api-json v) l)))
+     (strcat "[" (iel:join (reverse l) ",") "]"))
+    (T (iel:jesc (vl-princ-to-string x)))))
+(defun iel:api-lista (l) (if l l 'VACIO))
+
+;;; ---------------------------------------------------------------------------
+;;;  DESPACHADOR
+;;; ---------------------------------------------------------------------------
+(defun iel:api-aplicar (forma / r)
+  (cond
+    ((not (and (listp forma) forma (member (car forma) *iel-api-funcs*)))
+     (list nil (strcat "Función no permitida: " (vl-prin1-to-string (if (listp forma) (car forma) forma))
+                       ". Use una de: " (iel:join (mapcar 'vl-princ-to-string *iel-api-funcs*) ", "))))
+    (T
+     (setq *iel-api-msg* nil)
+     (setq r (vl-catch-all-apply (car forma) (cdr forma)))
+     (if (vl-catch-all-error-p r)
+       (list nil (cond (*iel-api-msg*) (T (vl-catch-all-error-message r))))
+       (list T r)))))
+
+(defun iel:api-ejecutar (forma / id r)
+  (if (and (listp forma) (= (type (car forma)) 'STR))
+    (setq id (car forma) forma (cadr forma)))
+  (setq *iel-api-avisos* nil)
+  (iel:start '("ATTREQ" "OSMODE"))
+  (setvar "ATTREQ" 0)
+  (setvar "OSMODE" 0)
+  (setq *iel-api* T)
+  (setq r (vl-catch-all-apply 'iel:api-aplicar (list forma)))
+  (setq *iel-api* nil)
+  (if (vl-catch-all-error-p r) (setq r (list nil (vl-catch-all-error-message r))))
+  (iel:end)
+  (iel:api-json
+    (iel:api-obj
+      (list (cons "id" id)
+            (cons "ok" (if (car r) T 'FALSE))
+            (cons "result" (if (car r) (cadr r)))
+            (cons "error" (if (not (car r)) (cadr r)))
+            (cons "avisos" (if *iel-api-avisos* (reverse *iel-api-avisos*) 'VACIO))))))
+
+(defun iel:api-dir (/ d)
+  (setq d (strcat (getenv "TEMP") "\\iel_api"))
+  (if (not (vl-file-directory-p d)) (vl-mkdir d))
+  (strcat d "\\"))
+(defun iel:api-leer (f / fh l s)
+  (setq s "")
+  (if (setq fh (iel:open f "r"))
+    (progn
+      (while (setq l (read-line fh)) (setq s (strcat s l " ")))
+      (close fh)))
+  s)
+(defun iel:api-escribir (f txt / tmp fh)
+  (setq tmp (strcat f ".tmp"))
+  (if (findfile tmp) (vl-file-delete tmp))
+  (if (setq fh (iel:open tmp "w"))
+    (progn
+      (write-line txt fh)
+      (close fh)
+      (if (findfile f) (vl-file-delete f))
+      (vl-file-rename tmp f))))
+
+;;; IELAPI - ejecuta %TEMP%\iel_api\entrada.lsp y deja la respuesta en salida.json
+(defun c:IELAPI (/ d fin fout s forma r)
+  (setq d (iel:api-dir) fin (strcat d "entrada.lsp") fout (strcat d "salida.json"))
+  (setq s (if (findfile fin) (iel:api-leer fin) ""))
+  (setq forma (if (/= (vl-string-trim " " s) "") (vl-catch-all-apply 'read (list s))))
+  (setq r
+    (cond
+      ((= (vl-string-trim " " s) "")
+       (iel:api-json (iel:api-obj (list (cons "ok" 'FALSE) (cons "error" (strcat "No hay petición en " fin))))))
+      ((vl-catch-all-error-p forma)
+       (iel:api-json (iel:api-obj (list (cons "ok" 'FALSE)
+                                        (cons "error" (strcat "La petición no se pudo leer: " (vl-catch-all-error-message forma)))))))
+      (T (iel:api-ejecutar forma))))
+  (iel:api-escribir fout r)
+  (vl-file-delete fin)
+  (princ (strcat "\nIELAPI: respuesta en " fout))
+  (princ))
+
+;;; ---------------------------------------------------------------------------
+;;;  FUNCIONES DE LA API
+;;; ---------------------------------------------------------------------------
+;; varias formas en un solo grupo de deshacer; si una falla, las demás siguen
+(defun iel:api-lote (formas / l)
+  (foreach f formas
+    (setq l (cons (iel:api-obj (list (cons "ok" (if (car (setq f (iel:api-aplicar f))) T 'FALSE))
+                                     (cons "result" (if (car f) (cadr f)))
+                                     (cons "error" (if (not (car f)) (cadr f)))))
+                  l)))
+  (reverse l))
+
+(defun iel:api-version ()
+  (iel:api-obj
+    (list (cons "iel" *iel-ver*) (cons "api" *iel-api-ver*)
+          (cons "dibujo" (getvar "DWGNAME")) (cons "carpeta" (getvar "DWGPREFIX"))
+          (cons "escala" (iel:esc)) (cons "unidades" (iel:cfg "UNI" "m"))
+          (cons "u_por_metro" (iel:u)) (cons "u_por_mm_papel" (iel:fe)) (cons "factor_simbolos" (iel:fsimb))
+          (cons "altura_texto_mm" (iel:cfg "TXH" 2.0))
+          (cons "sistema" (iel:cfg "SISTEMA" "1F-3H")) (cons "tension_ff" (iel:cfg "VFF" 220.0))
+          (cons "tension_fn" (iel:cfg "VFN" 127.0)) (cons "separador_circuito" (iel:cfg "SEPCTO" "."))
+          (cons "tablero_activo" (iel:tab-act)) (cons "tableros" (iel:api-lista (mapcar 'car (iel:tableros))))
+          (cons "biblioteca" (iel:bib-archivo))
+          (cons "funciones" (mapcar 'vl-princ-to-string *iel-api-funcs*)))))
+
+(defun iel:api-catalogo (/ dib)
+  (setq dib (vl-remove-if '(lambda (b) (iel:lum b)) (iel:lum-catalogo)))
+  (iel:api-obj
+    (list
+      (cons "salidas"
+            (mapcar '(lambda (k / x)
+                       (setq x (iel:tipo k))
+                       (iel:api-obj (list (cons "tipo" k) (cons "nombre" (nth 1 x)) (cons "categoria" (nth 2 x))
+                                          (cons "bloque" (nth 3 x)) (cons "w" (iel:cfg (strcat "W:" k) (nth 5 x)))
+                                          (cons "polos" (nth 6 x))
+                                          (cons "lleva_circuito" (if (nth 4 (iel:cat (nth 2 x))) T 'FALSE)))))
+                    *iel-tipos-salida*))
+      (cons "apagadores"
+            (mapcar '(lambda (k / x) (setq x (iel:tipo k))
+                       (iel:api-obj (list (cons "tipo" k) (cons "nombre" (nth 1 x)) (cons "bloque" (nth 3 x)))))
+                    *iel-tipos-apag*))
+      (cons "luminarias"
+            (append
+              (mapcar '(lambda (l) (iel:api-obj (list (cons "bloque" (nth 0 l)) (cons "nombre" (nth 1 l))
+                                                      (cons "w" (iel:cfg (strcat "W:" (nth 0 l)) (nth 3 l)))
+                                                      (cons "del_dibujo" 'FALSE))))
+                      *iel-lums*)
+              (mapcar '(lambda (b) (iel:api-obj (list (cons "bloque" b) (cons "nombre" "(bloque del dibujo)")
+                                                      (cons "w" (iel:cfg (strcat "W:" b) 10)) (cons "del_dibujo" T))))
+                      dib)))
+      (cons "sistemas" (mapcar '(lambda (s) (iel:api-obj (list (cons "clave" (car s)) (cons "nombre" (cadr s))
+                                                              (cons "fases" (caddr s)))))
+                               *iel-sistemas*))
+      (cons "categorias" (mapcar '(lambda (c) (iel:api-obj (list (cons "clave" (nth 0 c)) (cons "nombre" (nth 1 c))
+                                                                (cons "capa" (nth 1 (assoc (nth 2 c) *iel-capas*))))))
+                                 *iel-cats*))
+      (cons "config" '("ESC" "UNI" "TXH" "FSIMB" "SEPCTO" "RGB" "SISTEMA" "VFF" "VFN" "PROY" "UBIC" "PROP" "DISENO" "TABACT")))))
+
+;; (iel:api-config (("ESC" . 75) ("TXH" . 2.0) ...)) -> valores anteriores
+(defun iel:api-config (al / ant k v h0)
+  (setq h0 (list (iel:cfg "TXH" 2.0) (iel:esc) (iel:cfg "UNI" "m")))
+  (foreach p al
+    (if (and (listp p) (= (type (car p)) 'STR))
+      (progn
+        (setq k (strcase (car p)) v (cdr p))
+        (if (not (member k '("ESC" "UNI" "TXH" "FSIMB" "SEPCTO" "RGB" "SISTEMA" "VFF" "VFN"
+                             "PROY" "UBIC" "PROP" "DISENO" "TABACT")))
+          (iel:api-falla (strcat "Dato de configuración «" k "» no existe. Vea iel:api-catalogo (config).")))
+        (cond
+          ((member k '("ESC" "TXH" "FSIMB" "VFF" "VFN")) (setq v (iel:api-num v nil))
+           (if (not (and v (> v 0))) (iel:api-falla (strcat k " debe ser un número mayor que 0."))))
+          ((= k "UNI") (setq v (if (= (strcase (iel:api-txt v)) "MM") "mm" "m")))
+          ((= k "RGB") (setq v (iel:api-sino v)))
+          ((= k "SISTEMA") (setq v (strcase (iel:api-txt v)))
+           (if (not (assoc v *iel-sistemas*))
+             (iel:api-falla (strcat "Sistema «" v "» no existe: " (iel:join (mapcar 'car *iel-sistemas*) " ")))))
+          ((= k "TABACT") (setq v (strcase (iel:api-txt v))))
+          (T (setq v (iel:api-txt v))))
+        (setq ant (cons (cons k (iel:cfg k nil)) ant))
+        (iel:setcfg k v))))
+  (iel:escala-vars)
+  (if (not (equal h0 (list (iel:cfg "TXH" 2.0) (iel:esc) (iel:cfg "UNI" "m"))))
+    (iel:api-aviso (strcat (itoa (iel:etq-todas)) " etiqueta(s) de circuito ajustadas al nuevo tamaño.")))
+  (iel:api-obj (reverse ant)))
+
+;; datos de una salida para el JSON
+(defun iel:api-salida-obj (e / d ed)
+  (setq d (iel:dat e) ed (entget e))
+  (iel:api-obj
+    (append
+      (list (cons "handle" (iel:handle e)) (cons "tipo" (iel:dat-v d "TIPO" ""))
+            (cons "categoria" (if (= (iel:dat-v d "TIPO" "") "TABLERO") "TAB" (iel:cat-de d)))
+            (cons "bloque" (iel:blk-nombre e)) (cons "pt" (iel:api-ptj (cdr (assoc 10 ed))))
+            (cons "ang" (iel:api-grados (cdr (assoc 50 ed)))) (cons "capa" (cdr (assoc 8 ed))))
+      (vl-remove nil
+        (mapcar '(lambda (k / v) (if (setq v (iel:dat-v d (car k) nil)) (cons (cdr k) (if (= (car k) "W") (atof v) v))))
+                '(("W" . "w") ("POL" . "polos") ("TAB" . "tablero") ("CTO" . "circuito") ("ZONA" . "zona")
+                  ("NOMBRE" . "nombre") ("DESC" . "desc") ("SIS" . "sistema") ("ALIM" . "alimenta_de")))))))
+
+;; dentro de la ventana opcional (p1 p2)
+(defun iel:api-en-ventana (e p1 p2 / p)
+  (or (not p1)
+      (progn (setq p (cdr (assoc 10 (entget e))))
+             (and (<= (min (car p1) (car p2)) (car p) (max (car p1) (car p2)))
+                  (<= (min (cadr p1) (cadr p2)) (cadr p) (max (cadr p1) (cadr p2)))))))
+
+;; (iel:api-info opts)  opts: p1 p2 (ventana), categoria ("LUM" "CON" "APA" "FZA" "VYD" "CAJ" "TIE" "TAB"), tablero
+(defun iel:api-info (opts / p1 p2 cat tab tbs sal n ss i e d c)
+  (setq p1 (iel:api-get opts "p1" nil) p2 (iel:api-get opts "p2" nil))
+  (if (or p1 p2) (setq p1 (iel:api-pt p1) p2 (iel:api-pt p2)))
+  (setq cat (strcase (iel:api-txt (iel:api-get opts "categoria" "")))
+        tab (strcase (iel:api-txt (iel:api-get opts "tablero" ""))))
+  (foreach x (iel:salidas)
+    (setq e (car x) d (cadr x))
+    (setq c (if (= (iel:dat-v d "TIPO" "") "TABLERO") "TAB" (iel:cat-de d)))
+    (if (and (iel:api-en-ventana e p1 p2) (or (= cat "") (= cat c))
+             (or (= tab "") (= tab (strcase (iel:dat-v d (if (= c "TAB") "NOMBRE" "TAB") "")))))
+      (if (= c "TAB")
+        (setq tbs (cons (iel:api-salida-obj e) tbs))
+        (setq sal (cons (iel:api-salida-obj e) sal)))))
+  ;; símbolos en capas IE- sin datos IEL (para IELRECONOCER)
+  (setq n 0)
+  (if (setq ss (ssget "_X" '((0 . "INSERT") (410 . "Model") (8 . "IE-*"))))
+    (repeat (setq i (sslength ss))
+      (setq e (ssname ss (setq i (1- i))))
+      (if (and (not (iel:es-iel e)) (iel:api-en-ventana e p1 p2)) (setq n (1+ n)))))
+  (iel:api-obj
+    (list (cons "tableros" (iel:api-lista (reverse tbs)))
+          (cons "salidas" (iel:api-lista (reverse sal)))
+          (cons "sin_datos_iel" n))))
+
+;; etiqueta ligada (texto) a e por la clave ETQ
+(defun iel:api-ligar-etq (e tx)
+  (if (not (tblsearch "APPID" "IEL_ETQ")) (regapp "IEL_ETQ"))
+  (entmod (append (entget tx) (list (list -3 (list "IEL_ETQ" (cons 1005 (iel:handle e)))))))
+  (iel:dat-set e (list (cons "ETQ" (iel:handle tx)))))
+
+;; (iel:api-tablero punto opts)  opts: clave, sistema, alimenta_de, desc, ang, activo
+(defun iel:api-tablero (p opts / clave sis alim desc ang k e tx)
+  (setq p (iel:api-pt p) ang (iel:api-ang opts 0.0))
+  (setq clave (strcase (iel:api-txt (iel:api-get opts "clave" (iel:tab-siguiente)))))
+  (if (= clave "") (setq clave (iel:tab-siguiente)))
+  (if (member clave (mapcar 'car (iel:tableros)))
+    (iel:api-falla (strcat "Ya hay un tablero " clave ". Use otra clave o iel:api-mover.")))
+  (setq sis (strcase (iel:api-txt (iel:api-get opts "sistema" (iel:cfg "SISTEMA" "1F-3H")))))
+  (if (not (assoc sis *iel-sistemas*))
+    (iel:api-falla (strcat "Sistema «" sis "» no existe: " (iel:join (mapcar 'car *iel-sistemas*) " "))))
+  (setq alim (strcase (iel:api-txt (iel:api-get opts "alimenta_de" "")))
+        desc (iel:api-txt (iel:api-get opts "desc" "")))
+  (if (and (/= alim "") (not (member alim (mapcar 'car (iel:tableros)))))
+    (iel:api-aviso (strcat "El tablero " alim " todavía no está en el dibujo.")))
+  (setq k (iel:tipo "TABLERO"))
+  (if (not (setq e (iel:insertar (iel:bloque-disponible (nth 3 k) (nth 7 k)) p ang (* (nth 4 k) (iel:fsimb))
+                                 (iel:capa-k "TAB") nil)))
+    (iel:api-falla "No se pudo insertar el tablero."))
+  (iel:dat-put e (list (cons "TIPO" "TABLERO") (cons "NOMBRE" clave) (cons "SIS" sis) (cons "ALIM" alim) (cons "DESC" desc)))
+  (setq tx (iel:txt (polar p (+ ang (/ pi 2)) (* 3.0 (iel:txh))) (iel:txh) (iel:legible ang)
+                    (iel:tab-letrero clave) (iel:capa-k "TABT") "BC"))
+  (iel:api-ligar-etq e tx)
+  (if (iel:api-sino (iel:api-get opts "activo" T)) (iel:setcfg "TABACT" clave))
+  (iel:api-salida-obj e))
+
+;; datos de carga de opts: (W tablero circuito)
+(defun iel:api-carga (opts w0 / w tab cto)
+  (setq w (iel:api-num (iel:api-get opts "w" nil) w0)
+        tab (strcase (iel:api-txt (iel:api-get opts "tablero" (iel:tab-act))))
+        cto (iel:api-txt (iel:api-get opts "circuito" "")))
+  (if (= tab "") (setq tab (iel:tab-act)))
+  (if (not (member tab (mapcar 'car (iel:tableros))))
+    (iel:api-aviso (strcat "El tablero " tab " no está dibujado todavía (póngalo con iel:api-tablero).")))
+  (list w tab cto))
+
+;; (iel:api-salida tipo punto opts)  opts: ang, w, tablero, circuito, desc, polos
+(defun iel:api-salida (tp p opts / k cat blk carga e d desc pol)
+  (setq tp (strcase (iel:api-txt tp)))
+  (if (not (member tp *iel-tipos-salida*))
+    (iel:api-falla (strcat "Tipo de salida «" tp "» no existe. Opciones: " (iel:join *iel-tipos-salida* " ")
+                           (if (member tp *iel-tipos-apag*) ". Los apagadores van con iel:api-apag." ""))))
+  (setq p (iel:api-pt p) k (iel:tipo tp) cat (iel:cat (nth 2 k)))
+  (setq blk (iel:bloque-disponible (nth 3 k) (nth 7 k)))
+  (if (not (setq e (iel:insertar blk p (iel:api-ang opts 0.0) (* (nth 4 k) (iel:fsimb)) (iel:capa-k (nth 2 cat)) nil)))
+    (iel:api-falla (strcat "No se pudo insertar " blk ".")))
+  (setq d (list (cons "TIPO" tp) (cons "BLK" blk)))
+  (if (nth 4 cat)
+    (progn
+      (setq carga (iel:api-carga opts (iel:cfg (strcat "W:" tp) (nth 5 k))))
+      (setq pol (if (= tp "EQUIPO")
+                  (fix (iel:api-num (iel:api-get opts "polos" nil) (iel:cfg "EQPOL" 2)))
+                  (fix (iel:api-num (iel:api-get opts "polos" nil) (nth 6 k)))))
+      (setq d (append d (list (cons "W" (iel:num (car carga))) (cons "TAB" (cadr carga)) (cons "CTO" (caddr carga))
+                              (cons "POL" (itoa pol)))))))
+  (setq desc (iel:api-txt (iel:api-get opts "desc" (if (= tp "EQUIPO") (iel:cfg "EQDESC" "EQUIPO") ""))))
+  (if (/= desc "") (setq d (append d (list (cons "DESC" desc)))))
+  (iel:dat-put e d)
+  (if (nth 4 cat) (iel:etq-actualizar e))
+  (iel:api-salida-obj e))
+
+;; (iel:api-lum bloque punto opts)  opts: ang, w, tablero, circuito, zona
+(defun iel:api-lum (b p opts / l blk carga zona e)
+  (setq b (iel:api-txt b) p (iel:api-pt p))
+  (if (= b "") (iel:api-falla "Falta el bloque de la luminaria (vea luminarias en iel:api-catalogo)."))
+  (setq l (iel:lum b))
+  (if (and (not l) (not (tblsearch "BLOCK" b)))
+    (iel:api-aviso (strcat "La luminaria " b " no está en el catálogo ni en el dibujo: se busca en la biblioteca.")))
+  (setq blk (iel:bloque-disponible (if l (car l) b) "IEL_F_LUM"))
+  (if (/= (strcase blk) (strcase (if l (car l) b)))
+    (iel:api-aviso (strcat "El bloque " b " no está en el dibujo ni en la biblioteca: se usó el símbolo de respaldo.")))
+  (setq carga (iel:api-carga opts (iel:cfg (strcat "W:" b) (if l (nth 3 l) 10)))
+        zona (strcase (iel:api-txt (iel:api-get opts "zona" ""))))
+  (if (not (setq e (iel:insertar blk p (iel:api-ang opts 0.0) (* (if l (nth 2 l) 1.0) (iel:fsimb))
+                                 (iel:capa-k "LUM") (list (cons "NOMBRE" b) (cons "ZONA" zona)))))
+    (iel:api-falla (strcat "No se pudo insertar " blk ".")))
+  (iel:dat-put e (list (cons "TIPO" "LUM") (cons "BLK" b) (cons "NOMBRE" b)
+                       (cons "W" (iel:num (car carga))) (cons "TAB" (cadr carga)) (cons "CTO" (caddr carga))
+                       (cons "POL" "1") (cons "ZONA" zona)))
+  (iel:etq-actualizar e)
+  (iel:api-salida-obj e))
+
+;; (iel:api-apag tipo punto opts)  opts: ang, zona (o "igual" = handle de otro apagador), luminarias (handles)
+(defun iel:api-apag (tp p opts / k blk zona igual e n ss)
+  (setq tp (strcase (iel:api-txt tp)))
+  (if (not (member tp *iel-tipos-apag*))
+    (iel:api-falla (strcat "Tipo de apagador «" tp "» no existe. Opciones: " (iel:join *iel-tipos-apag* " "))))
+  (setq p (iel:api-pt p) k (iel:tipo tp))
+  (setq blk (iel:bloque-disponible (nth 3 k) (nth 7 k)))
+  (setq zona (strcase (iel:api-txt (iel:api-get opts "zona" "")))
+        igual (iel:api-get opts "igual" nil))
+  (if igual (setq zona (cond ((cdr (assoc "ZONA" (iel:getatts (iel:api-ent igual))))) (zona))))
+  (if (= zona "") (setq zona (iel:zona-siguiente)))
+  (if (not (setq e (iel:insertar blk p (iel:api-ang opts 0.0) (* (nth 4 k) (iel:fsimb)) (iel:capa-k "APA")
+                                 (list (cons "ZONA" zona)))))
+    (iel:api-falla (strcat "No se pudo insertar " blk ".")))
+  (iel:dat-put e (list (cons "TIPO" tp) (cons "BLK" blk) (cons "ZONA" zona)))
+  (setq ss (ssadd))
+  (foreach h (iel:api-get opts "luminarias" nil) (ssadd (iel:api-ent h) ss))
+  (setq n (iel:zona-a-lums ss zona))
+  (if (< n (sslength ss)) (iel:api-aviso (strcat (itoa (- (sslength ss) n)) " de las entidades dadas no son luminarias.")))
+  (iel:api-obj (append (cdr (iel:api-salida-obj e)) (list (cons "luminarias_en_zona" n)))))
+
+;; (iel:api-datos (handles) opts)  opts: w, tablero, circuito, zona, desc, nombre, polos
+(defun iel:api-datos (hs opts / cam n e d etq w v)
+  (if (= (type hs) 'STR) (setq hs (list hs)))
+  (foreach k '(("w" . "W") ("tablero" . "TAB") ("circuito" . "CTO") ("zona" . "ZONA") ("desc" . "DESC")
+               ("nombre" . "NOMBRE") ("polos" . "POL"))
+    (if (setq v (iel:api-get opts (car k) nil))
+      (setq cam (cons (cons (cdr k)
+                            (cond ((= (cdr k) "W") (iel:num (iel:api-num v 0.0)))
+                                  ((member (cdr k) '("TAB" "ZONA")) (strcase (iel:api-txt v)))
+                                  (T (iel:api-txt v))))
+                      cam))))
+  (if (not cam) (iel:api-falla "No hay datos que cambiar: w, tablero, circuito, zona, desc, nombre o polos."))
+  (setq n 0 etq (or (assoc "TAB" cam) (assoc "CTO" cam)))
+  (foreach h hs
+    (setq e (iel:api-ent h) d (iel:dat e))
+    (cond
+      ((not d) (iel:api-aviso (strcat h ": no tiene datos IEL (use iel:api-reconocer).")))
+      ((= (iel:dat-v d "TIPO" "") "TABLERO") (iel:api-aviso (strcat h ": es un tablero; no se cambia aquí.")))
+      (T
+       (iel:dat-set e cam)
+       (if (assoc "ZONA" cam) (iel:setatts e (list (assoc "ZONA" cam))))
+       (if (assoc "NOMBRE" cam) (iel:setatts e (list (assoc "NOMBRE" cam))))
+       (if etq (iel:etq-actualizar e))
+       (setq n (1+ n)))))
+  n)
+
+;; (iel:api-mover handle opts)  opts: punto | dx dy, ang. La etiqueta ligada se mueve igual.
+(defun iel:api-mover (h opts / e o p0 p1 dx dy t1 a)
+  (setq e (iel:api-ent h) o (vlax-ename->vla-object e) p0 (cdr (assoc 10 (entget e))))
+  (cond
+    ((iel:api-get opts "punto" nil) (setq p1 (iel:api-pt (iel:api-get opts "punto" nil))))
+    (T (setq dx (iel:api-num (iel:api-get opts "dx" nil) 0.0) dy (iel:api-num (iel:api-get opts "dy" nil) 0.0)
+             p1 (list (+ (car p0) dx) (+ (cadr p0) dy) (caddr p0)))))
+  (iel:capa-desbloquear (cdr (assoc 8 (entget e))))
+  (vla-move o (vlax-3d-point p0) (vlax-3d-point p1))
+  (if (setq t1 (iel:etq-ent e))
+    (vla-move (vlax-ename->vla-object t1) (vlax-3d-point p0) (vlax-3d-point p1)))
+  (if (setq a (iel:api-get opts "ang" nil))
+    (vla-put-rotation o (* pi (/ (iel:api-num a 0.0) 180.0))))
+  (iel:api-salida-obj e))
+
+;; borra salidas y su etiqueta ligada
+(defun iel:api-borrar (hs / n e t1)
+  (if (= (type hs) 'STR) (setq hs (list hs)))
+  (setq n 0)
+  (foreach h hs
+    (setq e (iel:api-ent h))
+    (iel:capa-desbloquear (cdr (assoc 8 (entget e))))
+    (if (and (iel:es-iel e) (setq t1 (iel:etq-ent e))) (entdel t1))
+    (entdel e)
+    (setq n (1+ n)))
+  n)
+
+;; (iel:api-reconocer opts)  opts: handles (si no, todo el modelo) o p1 p2 (ventana)
+(defun iel:api-reconocer (opts / hs p1 p2 ss i e)
+  (if (not (tblsearch "APPID" "IEL_ETQ")) (regapp "IEL_ETQ"))
+  (setq hs (iel:api-get opts "handles" nil) p1 (iel:api-get opts "p1" nil) p2 (iel:api-get opts "p2" nil))
+  (cond
+    (hs (setq ss (ssadd)) (foreach h hs (ssadd (iel:api-ent h) ss)))
+    (T
+     (if (or p1 p2) (setq p1 (iel:api-pt p1) p2 (iel:api-pt p2)))
+     (if (setq ss (ssget "_X" '((0 . "INSERT") (410 . "Model"))))
+       (if p1
+         (repeat (setq i (sslength ss))
+           (setq e (ssname ss (setq i (1- i))))
+           (if (not (iel:api-en-ventana e p1 p2)) (ssdel e ss)))))))
+  (if (and (not hs) (not p1))
+    (iel:api-aviso "Se revisó todo el modelo: los símbolos de simbologías y detalles también cuentan; use una ventana (p1 p2) para solo las plantas."))
+  (iel:reconocer-ss ss))
+
+;; resumen por tablero y circuito; opts: csv (T = guarda <dibujo>_circuitos.csv)
+(defun iel:api-resumen (opts / filas tot sin f fh)
+  (setq filas (iel:resumen-filas) tot 0.0 sin 0)
+  (foreach r filas
+    (setq tot (+ tot (nth 3 r)))
+    (if (= (nth 1 r) "") (setq sin (+ sin (nth 2 r)))))
+  (if (and (iel:api-sino (iel:api-get opts "csv" nil)) (= (getvar "DWGTITLED") 1)
+           (setq f (strcat (getvar "DWGPREFIX") (vl-filename-base (getvar "DWGNAME")) "_circuitos.csv"))
+           (setq fh (iel:open f "w")))
+    (progn
+      (write-line "Tablero,Circuito,Salidas,Carga W,Detalle" fh)
+      (foreach r filas
+        (write-line (strcat (nth 0 r) "," (nth 1 r) "," (itoa (nth 2 r)) "," (iel:num (nth 3 r)) ",\"" (nth 4 r) "\"") fh))
+      (close fh))
+    (setq f nil))
+  (iel:api-obj
+    (list (cons "circuitos" (iel:api-lista (mapcar '(lambda (r) (iel:api-obj (list (cons "tablero" (nth 0 r)) (cons "circuito" (nth 1 r))
+                                                                                  (cons "salidas" (nth 2 r)) (cons "w" (nth 3 r))
+                                                                                  (cons "detalle" (nth 4 r)))))
+                                                   filas)))
+          (cons "carga_total_w" tot) (cons "salidas_sin_circuito" sin) (cons "csv" f))))
+
+(defun iel:api-etiquetas () (iel:etq-todas))
+
+;; (iel:api-simbologia punto opts)  opts: plano ("Alumbrado" "Contactos" "Fuerza" o "Todo")
+(defun iel:api-simbologia (p opts / pl n)
+  (setq p (iel:api-pt p) pl (iel:api-txt (iel:api-get opts "plano" "Todo")))
+  (setq pl (cond ((wcmatch (strcase pl) "ALUM*") "Alumbrado") ((wcmatch (strcase pl) "CONT*") "Contactos")
+                 ((wcmatch (strcase pl) "FUER*") "Fuerza") (T nil)))
+  (if (not (setq n (iel:simbologia pl p)))
+    (iel:api-falla "No hay símbolos IEL de ese tipo en el dibujo."))
+  n)

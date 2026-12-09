@@ -1,5 +1,9 @@
 # IEL – Registro de versiones
 
+## v0.2.0 – 9 dic 2026
+**API sin diálogos para el MCP** (`src/80_api.lsp`, API 1.0): comando **IELAPI** (lee `%TEMP%\iel_api\entrada.lsp` y deja `salida.json`), como IHSAPI. Funciones `iel:api-*`: versión, catálogo, configuración, info, tablero, salida, luminaria, apagador, datos, mover, borrar, reconocer, resumen, etiquetas, simbología y lote. Con esto Claude dibuja y arma circuitos en eléctrica desde el MCP (herramientas `iel_*`, MCP 0.2.0).
+- IELSIMBOLOGIA funciona igual; por dentro el cuadro se arma en una función aparte que también usa la API.
+
 ## v0.1.4 – 7 dic 2026
 - Etiquetas de circuito todas del mismo tamaño: textos TB.15 de contactos y atributos CTO y ZONA de luminarias a la altura de IELCONFIG (2 mm de impresión por omisión; se puede bajar, por ejemplo a 1.5).
 - Al cambiar la altura de texto o la escala en IELCONFIG, las etiquetas existentes se ajustan solas. IELETQ también las vuelve a poner a esa altura.
