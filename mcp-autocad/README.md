@@ -1,4 +1,4 @@
-# MCP para AutoCAD (v0.2.0)
+# MCP para AutoCAD (v0.2.1)
 
 Servidor MCP para que Claude dibuje y calcule en el AutoCAD 2027 de XAVIER: **instalaciones con IHS**
 (hidráulica, sanitaria, pluvial y gas, API `../ihs/src/80_api.lsp`) y **eléctricas con IEL** (desde la 0.2.0,
@@ -52,7 +52,14 @@ regresa a Claude. Todo lo de una llamada se deshace con un solo `U`. Las herrami
 | `iel_mover` / `iel_borrar` | mueve o gira un símbolo con su etiqueta; borra símbolos con su etiqueta |
 | `iel_reconocer` | da datos IEL a un plano hecho a mano (como IELRECONOCER) |
 | `iel_resumen` / `iel_etiquetas` / `iel_simbologia` | resumen por circuito (y CSV), rehace etiquetas TB.15, cuadro de simbología |
+| `iel_canalizacion` | tubería conduit (LOSA/PISO, diámetro, circuitos, cables; curvas con radio NOM o en arco) con su etiqueta |
+| `iel_canalizaciones_info` / `iel_modificar_canalizacion` | leer tuberías dibujadas y cambiarlas sin redibujar (conserva el handle) |
+| `iel_borrar_entidades` | limpiar por handles o por capas en una ventana, también lo que no es IEL (`contar=True` primero) |
+| `iel_tablero_ref` | el mismo tablero en otra planta, solo como referencia gráfica |
+| `iel_centrar_bloques` | punto base de apagadores, control de ventilador y fotocelda al centro de su círculo |
 | `iel_lote` | varias piezas eléctricas en un solo deshacer |
+
+Desde la 0.2.1 (IEL 0.3.0, API 1.1). Para actualizar: Pull, cerrar AutoCAD, `electrica\INSTALAR.bat` y reiniciar Claude.
 
 ## Instalación (una vez)
 1. IHS instalado desde este repositorio (`ihs\INSTALAR.bat`), con AutoCAD abierto y un dibujo.

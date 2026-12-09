@@ -20,7 +20,7 @@
   (iel:capa-k (if (and c (nth 3 c)) (nth 3 c) "CTOC")))
 (defun iel:cat-de (d / tp)
   (setq tp (iel:dat-v d "TIPO" ""))
-  (cond ((= tp "LUM") "LUM") ((iel:tipo tp) (nth 2 (iel:tipo tp))) (T "CON")))
+  (cond ((= tp "LUM") "LUM") ((= tp "TABREF") "TAB") ((= tp "CAN") "CAN") ((iel:tipo tp) (nth 2 (iel:tipo tp))) (T "CON")))
 ;; altura de los atributos visibles CTO y ZONA de una luminaria (misma altura que las etiquetas de texto)
 (defun iel:atts-altura (e h / o)
   (setq o (vlax-ename->vla-object e))
@@ -314,7 +314,7 @@
       (if k
         (repeat (setq i (sslength ss))
           (setq e (ssname ss (setq i (1- i))) d (iel:dat e))
-          (if (and d (/= (iel:dat-v d "TIPO" "") "TABLERO"))
+          (if (and d (not (member (iel:dat-v d "TIPO" "") '("TABLERO" "TABREF"))))
             (progn
               (iel:dat-set e (list (cons (cdr (assoc k '(("Potencia" . "W") ("Tablero" . "TAB") ("Circuito" . "CTO")
                                                           ("Zona" . "ZONA") ("Descripcion" . "DESC"))))

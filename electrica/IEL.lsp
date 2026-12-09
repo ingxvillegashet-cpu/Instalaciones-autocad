@@ -6,7 +6,7 @@
 ;;;  Hermano de IHS: misma estructura (núcleo, datos, símbolos, interfaz) con prefijo iel:
 ;;; ===========================================================================
 (vl-load-com)
-(setq *iel-ver* "0.2.0")
+(setq *iel-ver* "0.3.0")
 (setq *iel-acad* (vlax-get-acad-object))
 (defun iel:doc () (vla-get-activedocument *iel-acad*))
 (defun iel:space () (vla-get-block (vla-get-activelayout (iel:doc))))
@@ -210,6 +210,9 @@
     ("TABT"  "IE-TABLEROS-TEXT"   7   "Continuous" -3 "Nombre y datos de tableros"         nil)
     ("TIE"   "IE-TIERRAS"         14  "Continuous" -3 "Sistema de tierras"                 (0 130 0))
     ("CAN"   "IE-CANLZ-NORMAL"    150 "DASHED"     -3 "Canalización (etapa 4)"             (0 120 230))
+    ("CANL"  "IE-CANLZ-LOSA"      150 "Continuous" -3 "Canalización por losa"              (0 120 230))
+    ("CANP"  "IE-CANLZ-PISO"      150 "DASHED"     -3 "Canalización por piso"              (0 120 230))
+    ("CANT"  "IE-CANLZ-TEXT"      7   "Continuous" -3 "Circuitos y cables de canalizaciones" nil)
     ("TABLA" "IE-TABLAS"          7   "Continuous" 18 "Simbología, cuadros y cédulas"      nil)
     ("REV"   "IE-REVISAR"         1   "Continuous" -3 "Avisos del programa (no se imprime)" (230 0 0))))
 (setq *iel-capas-noplot* '("IE-REVISAR"))
@@ -533,7 +536,7 @@
   (iel:capa-k (if (and c (nth 3 c)) (nth 3 c) "CTOC")))
 (defun iel:cat-de (d / tp)
   (setq tp (iel:dat-v d "TIPO" ""))
-  (cond ((= tp "LUM") "LUM") ((iel:tipo tp) (nth 2 (iel:tipo tp))) (T "CON")))
+  (cond ((= tp "LUM") "LUM") ((= tp "TABREF") "TAB") ((= tp "CAN") "CAN") ((iel:tipo tp) (nth 2 (iel:tipo tp))) (T "CON")))
 ;; altura de los atributos visibles CTO y ZONA de una luminaria (misma altura que las etiquetas de texto)
 (defun iel:atts-altura (e h / o)
   (setq o (vlax-ename->vla-object e))
@@ -827,7 +830,7 @@
       (if k
         (repeat (setq i (sslength ss))
           (setq e (ssname ss (setq i (1- i))) d (iel:dat e))
-          (if (and d (/= (iel:dat-v d "TIPO" "") "TABLERO"))
+          (if (and d (not (member (iel:dat-v d "TIPO" "") '("TABLERO" "TABREF"))))
             (progn
               (iel:dat-set e (list (cons (cdr (assoc k '(("Potencia" . "W") ("Tablero" . "TAB") ("Circuito" . "CTO")
                                                           ("Zona" . "ZONA") ("Descripcion" . "DESC"))))
@@ -942,8 +945,9 @@
            (if (< (setq r (distance pc (car x))) dmin) (setq dmin r best x)))
          (cond
            ((not best) (setq d nil))
-           ;; el mismo tablero dibujado otra vez (diagrama, detalle): no se duplica
-           ((member (setq nom (cadr best)) (mapcar 'car (iel:tableros))) (setq d nil))
+           ;; el mismo tablero dibujado otra vez (otra planta, diagrama): referencia, no se duplica
+           ((member (setq nom (cadr best)) (mapcar 'car (iel:tableros)))
+            (setq d (list (cons "TIPO" "TABREF") (cons "BLK" n) (cons "NOMBRE" nom))))
            (T (setq d (append d (list (cons "NOMBRE" nom) (cons "SIS" (iel:cfg "SISTEMA" "1F-3H"))))))))
         ((nth 4 (iel:cat (nth 2 (iel:tipo tp))))
          ;; contacto / equipo: la etiqueta de circuito más cercana
@@ -997,7 +1001,7 @@
 (defun iel:desc-salida (d / tp)
   (setq tp (iel:dat-v d "TIPO" ""))
   (cond ((= tp "LUM") (strcat "Luminaria " (iel:dat-v d "NOMBRE" (iel:dat-v d "BLK" ""))))
-        ((and (= tp "EQUIPO") (iel:dat-v d "DESC" nil)))
+        ((and (= tp "EQUIPO") (iel:dat-v d "DESC" nil)) (iel:dat-v d "DESC" ""))
         ((iel:tipo tp) (nth 1 (iel:tipo tp)))
         (T tp)))
 (defun iel:num-cto (s) (if (wcmatch s "#*") (atoi s) 9999))
@@ -1069,7 +1073,7 @@
 
 ;; cuadro de simbología del plano pl ("Alumbrado" "Contactos" "Fuerza" o nil = todo) con esquina superior
 ;; izquierda en p (WCS); con p nil lo pide. Devuelve el número de renglones, o nil si no hay símbolos.
-(defun iel:simbologia (pl p / cats k filas key x fe rh lay x0 y e)
+(defun iel:simbologia (pl p / cats k filas key x fe rh lay x0 y e ref)
   (setq cats (cond ((= pl "Alumbrado") '("LUM" "APA" "CAJ" "TAB"))
                    ((= pl "Contactos") '("CON" "VYD" "CAJ" "TAB"))
                    ((= pl "Fuerza") '("FZA" "TAB" "TIE"))
@@ -1080,12 +1084,17 @@
     (if (= (iel:dat-v x "TIPO" "") "TABLERO") (setq k "TAB"))
     (if (member k cats)
       (progn
-        (setq key (if (= k "LUM") (strcat "LUM:" (iel:dat-v x "BLK" "")) (iel:dat-v x "TIPO" "")))
-        (if (setq e (assoc key filas))
-          (setq filas (subst (append (reverse (cdr (reverse e))) (list (1+ (last e)))) e filas))
-          (setq filas (cons (list key k (iel:desc-salida x) (iel:blk-nombre (car s))
-                                  (abs (cdr (assoc 41 (entget (car s))))) 1)
-                            filas))))))
+        ;; la referencia de un tablero (TABREF) se dibuja pero no se cuenta otra vez
+        (setq key (cond ((= k "LUM") (strcat "LUM:" (iel:dat-v x "BLK" ""))) ((= (iel:dat-v x "TIPO" "") "TABREF") "TABLERO") (T (iel:dat-v x "TIPO" ""))))
+        (setq ref (= (iel:dat-v x "TIPO" "") "TABREF"))
+        (cond
+          ((and ref (assoc key filas)))
+          ((setq e (assoc key filas))
+           (setq filas (subst (append (reverse (cdr (reverse e))) (list (1+ (last e)))) e filas)))
+          (T
+           (setq filas (cons (list key k (if ref (nth 1 (iel:tipo "TABLERO")) (iel:desc-salida x)) (iel:blk-nombre (car s))
+                                   (abs (cdr (assoc 41 (entget (car s))))) (if ref 0 1))
+                             filas)))))))
   (setq filas (vl-sort filas '(lambda (a b) (if (= (cadr a) (cadr b)) (< (caddr a) (caddr b))
                                               (< (iel:pos (cadr a) cats) (iel:pos (cadr b) cats))))))
   (if filas
@@ -1123,6 +1132,241 @@
   (setq pl (getkword "\n¿Simbología de qué plano? [Alumbrado/Contactos/Fuerza/Todo] <Todo>: "))
   (if (not (iel:simbologia pl nil))
     (alert "No hay símbolos IEL de ese tipo en el dibujo."))
+  (iel:end))
+
+;;; ---- 50_canalizacion.lsp ----
+;;; ===========================================================================
+;;;  CANALIZACIONES, TABLEROS DE REFERENCIA Y PUNTO BASE DE BLOQUES
+;;;   Canalización: tubería conduit como LWPOLYLINE con datos IEL (TIPO=CAN):
+;;;     CAN = LOSA | PISO, D = diámetro mm, CTOS = circuitos («TA.3, TA.5»), CAB = cables,
+;;;     CURVAS = RADIO | ARCO | NO, BULGE = curvatura para ARCO, ETQON = 1|0, TXT = texto propio,
+;;;     ETQ = handle del texto ligado.
+;;;   IELTABREF  : el mismo tablero dibujado en otra planta, sin duplicar sus datos (TIPO=TABREF)
+;;;   IELCENTRAR : pasa el punto base de apagadores, control de ventilador y fotocelda al centro
+;;;                de su círculo, sin mover lo que ya está dibujado
+;;;  Nada de este archivo usa el modelador 3D.
+;;; ===========================================================================
+
+;;; NOM-001-SEDE-2012, Capítulo 10, Tabla 2 (radio de curvatura del tubo conduit), columna «otras curvas»:
+;;; (diámetro mm . radio mm)
+(setq *iel-radios-tubo* '((16 . 102) (21 . 127) (27 . 152) (35 . 203) (41 . 254) (53 . 305)))
+(setq *iel-diam-tubo* (mapcar 'car *iel-radios-tubo*))
+
+(defun iel:canal-capa (tipo) (iel:capa-k (if (= tipo "PISO") "CANP" "CANL")))
+(defun iel:ang-norm (a)
+  (while (> a pi) (setq a (- a (* 2 pi))))
+  (while (<= a (- pi)) (setq a (+ a (* 2 pi))))
+  a)
+(defun iel:dat-sub (d k v)
+  (if (assoc k d) (subst (cons k v) (assoc k d) d) (append d (list (cons k v)))))
+
+;; puntos de control -> ((vértice bulge) ...) con curvas de radio r en cada quiebre.
+;; Devuelve (vértices reducido) ; reducido = T si algún tramo era corto y la curva se hizo más chica.
+(defun iel:canal-redondear (pts r / n i a v c d1 d2 defl t0 tmax usado res chico)
+  (setq n (length pts) usado 0.0 res (list (list (iel:2d (car pts)) 0.0)) i 1)
+  (while (< i (1- n))
+    (setq a (nth (1- i) pts) v (nth i pts) c (nth (1+ i) pts))
+    (setq d1 (angle a v) d2 (angle v c) defl (iel:ang-norm (- d2 d1)))
+    (if (or (< (abs defl) 1e-4) (> (abs defl) (- pi 1e-4)))
+      (setq res (cons (list (iel:2d v) 0.0) res) usado 0.0)
+      (progn
+        (setq t0 (* r (/ (sin (/ (abs defl) 2.0)) (cos (/ (abs defl) 2.0)))))
+        (setq tmax (min (- (distance a v) usado) (* (if (= i (- n 2)) 1.0 0.5) (distance v c))))
+        (if (> t0 tmax) (setq chico T t0 (max tmax 0.0)))
+        (setq res (cons (list (iel:2d (polar v (+ d1 pi) t0)) (/ (sin (/ defl 4.0)) (cos (/ defl 4.0)))) res))
+        (setq res (cons (list (iel:2d (polar v d2 t0)) 0.0) res))
+        (setq usado t0)))
+    (setq i (1+ i)))
+  (setq res (cons (list (iel:2d (last pts)) 0.0) res))
+  (list (reverse res) chico))
+
+;; curvatura de cada tramo para ARCO: "0.25" o "0.25,-0.3,..." (si faltan, se repite la última)
+(defun iel:canal-bulges (s n / l r ult)
+  (setq l (mapcar 'atof (iel:str2lst s ",")) ult 0.25)
+  (repeat n
+    (if l (setq ult (car l) l (cdr l)))
+    (setq r (cons ult r)))
+  (reverse r))
+
+;; vértices de la polilínea: ((pt bulge) ...)
+(defun iel:canal-verts (e / r)
+  (foreach g (entget e)
+    (cond ((= (car g) 10) (setq r (cons (list (cdr g) 0.0) r)))
+          ((and (= (car g) 42) r) (setq r (cons (list (car (car r)) (cdr g)) (cdr r))))))
+  (reverse r))
+
+;; puntos de control de una canalización con curvas RADIO (quita los arcos de los quiebres)
+(defun iel:canal-control (vs / n i r c)
+  (setq n (length vs) i 0)
+  (while (< i n)
+    (if (and (not (equal (cadr (nth i vs)) 0.0 1e-9)) (> i 0) (< (+ i 2) n)
+             (setq c (inters (car (nth (1- i) vs)) (car (nth i vs)) (car (nth (1+ i) vs)) (car (nth (+ i 2) vs)) nil)))
+      (setq r (cons (iel:2d c) r) i (+ i 2))
+      (setq r (cons (car (nth i vs)) r) i (1+ i))))
+  (reverse r))
+(defun iel:canal-puntos (e / d vs)
+  (setq d (iel:dat e) vs (iel:canal-verts e))
+  (if (= (iel:dat-v d "CURVAS" "") "RADIO") (iel:canal-control vs) (mapcar 'car vs)))
+
+;; vértices a dibujar para los puntos de control y los datos d
+(defun iel:canal-geom (pts d / cur r res)
+  (setq cur (iel:dat-v d "CURVAS" "RADIO"))
+  (cond
+    ((= cur "ARCO")
+     (append (mapcar '(lambda (p b) (list (iel:2d p) b))
+                     (reverse (cdr (reverse pts)))
+                     (iel:canal-bulges (iel:dat-v d "BULGE" "0.25") (1- (length pts))))
+             (list (list (iel:2d (last pts)) 0.0))))
+    ((= cur "RADIO")
+     (setq r (* (cdr (assoc (atoi (iel:dat-v d "D" "16")) *iel-radios-tubo*)) 0.001 (iel:u)))
+     (setq res (iel:canal-redondear pts r))
+     (if (cadr res) (iel:api-aviso "Algún tramo es más corto que el radio de curvatura: esa curva se dibujó más cerrada."))
+     (car res))
+    (T (mapcar '(lambda (p) (list (iel:2d p) 0.0)) pts))))
+
+;; texto de la etiqueta: circuitos, cables y diámetro (o el texto propio TXT)
+(defun iel:canal-texto (d / tx)
+  (setq tx (iel:dat-v d "TXT" ""))
+  (if (/= tx "")
+    tx
+    (iel:join (vl-remove "" (list (iel:dat-v d "CTOS" "") (iel:dat-v d "CAB" "")
+                                  (if (iel:dat-v d "D" nil) (strcat "%%c" (iel:dat-v d "D" "") " mm") "")))
+              "  ")))
+;; punto medio y ángulo del tramo más largo (los tramos rectos tienen preferencia)
+(defun iel:canal-donde (vs / i a b l le best m)
+  (setq i 0 best nil)
+  (repeat (1- (length vs))
+    (setq a (nth i vs) b (nth (1+ i) vs) l (distance (car a) (car b)))
+    (setq le (if (equal (cadr a) 0.0 1e-9) l (* 0.001 l)))
+    (if (or (not best) (> le (car best))) (setq best (list le a b l)))
+    (setq i (1+ i)))
+  (setq a (nth 1 best) b (nth 2 best) l (nth 3 best))
+  (setq m (polar (iel:mid (car a) (car b)) (- (angle (car a) (car b)) (/ pi 2)) (* (cadr a) l 0.5)))
+  (list m (angle (car a) (car b))))
+;; pone (o quita) la etiqueta ligada de la canalización
+(defun iel:canal-etq (e / d s t1 m ang)
+  (setq d (iel:dat e) s (iel:canal-texto d))
+  (if (setq t1 (iel:etq-ent e)) (entdel t1))
+  (if (and (= (iel:dat-v d "ETQON" "1") "1") (/= s ""))
+    (progn
+      (setq m (iel:canal-donde (iel:canal-verts e)) ang (iel:legible (cadr m)))
+      (setq t1 (iel:txt (polar (car m) (+ ang (/ pi 2)) (* 0.6 (iel:txh))) (iel:txh) ang s (iel:capa-k "CANT") "BC"))
+      (iel:api-ligar-etq e t1))
+    (if t1 (iel:dat-set e '(("ETQ" . "")))))
+  e)
+
+;; crea (e = nil) o rehace la polilínea conservando su handle; d = datos IEL completos
+(defun iel:canal-hacer (e pts d / vs lay o arr i)
+  (setq vs (iel:canal-geom pts d) lay (iel:canal-capa (iel:dat-v d "CAN" "LOSA")))
+  (if e
+    (progn
+      (iel:capa-desbloquear (cdr (assoc 8 (entget e))))
+      (setq o (vlax-ename->vla-object e))
+      (setq arr (vlax-make-safearray vlax-vbDouble (cons 0 (1- (* 2 (length vs))))))
+      (vlax-safearray-fill arr (apply 'append (mapcar '(lambda (v) (list (car (car v)) (cadr (car v)))) vs)))
+      (vla-put-coordinates o arr)
+      (setq i 0)
+      (foreach v vs (vla-setbulge o i (cadr v)) (setq i (1+ i)))
+      (vla-put-layer o lay)
+      (vl-catch-all-apply 'vla-put-linetypegeneration (list o :vlax-true)))
+    (progn
+      (entmake
+        (append
+          (list '(0 . "LWPOLYLINE") '(100 . "AcDbEntity") (cons 8 lay) '(100 . "AcDbPolyline")
+                (cons 90 (length vs)) '(70 . 128) '(43 . 0.0))
+          (apply 'append (mapcar '(lambda (v) (list (cons 10 (car v)) (cons 42 (cadr v)))) vs))))
+      (setq e (entlast))))
+  (iel:dat-put e d)
+  (iel:canal-etq e))
+
+;; canalizaciones del modelo
+(defun iel:canales (/ ss i e r)
+  (if (setq ss (ssget "_X" '((0 . "LWPOLYLINE") (410 . "Model") (-3 ("IEL")))))
+    (repeat (setq i (sslength ss))
+      (setq e (ssname ss (setq i (1- i))))
+      (if (= (iel:dat-v (iel:dat e) "TIPO" "") "CAN") (setq r (cons e r)))))
+  r)
+
+;;; ---------------------------------------------------------------------------
+;;;  Tablero de referencia (el mismo tablero en otra planta)
+;;; ---------------------------------------------------------------------------
+(defun iel:tabref-insertar (clave p ang / t0 e tx)
+  (setq t0 (cadr (assoc clave (iel:tableros))))
+  (if (setq e (iel:insertar (iel:blk-nombre t0) p ang (abs (cdr (assoc 41 (entget t0)))) (iel:capa-k "TAB") nil))
+    (progn
+      (iel:dat-put e (list (cons "TIPO" "TABREF") (cons "NOMBRE" clave) (cons "BLK" (iel:blk-nombre t0))))
+      (setq tx (iel:txt (polar p (+ ang (/ pi 2)) (* 3.0 (iel:txh))) (iel:txh) (iel:legible ang)
+                        (iel:tab-letrero clave) (iel:capa-k "TABT") "BC"))
+      (iel:api-ligar-etq e tx)
+      e)))
+
+(defun c:IELTABREF (/ l clave p ang)
+  (iel:start '("ATTREQ"))
+  (setvar "ATTREQ" 0)
+  (setq l (mapcar 'car (iel:tableros)))
+  (cond
+    ((not l) (princ "\nNo hay tableros en el dibujo: póngalos primero con IELTABLERO."))
+    ((not (member (setq clave (iel:pedir-tab (iel:tab-act))) l)) (princ (strcat "\nNo hay tablero " clave " en el dibujo.")))
+    ((setq p (getpoint (strcat "\nUbicación de la referencia de " (iel:tab-letrero clave) ": ")))
+     (setq p (iel:w p) ang (iel:pedir-rot p))
+     (if (iel:tabref-insertar clave p ang)
+       (princ (strcat "\nReferencia de " (iel:tab-letrero clave) " puesta: solo se ve, no cuenta otra vez en resumen ni simbología.")))))
+  (iel:end))
+
+;;; ---------------------------------------------------------------------------
+;;;  Punto base al centro del círculo (apagadores, control de ventilador, fotocelda)
+;;; ---------------------------------------------------------------------------
+(setq *iel-blk-centrar* '("APAG1" "APAG3" "APAG4" "CVENT" "FOTOC"))
+;; centro del círculo más grande de la definición del bloque (coordenadas del bloque), o nil
+(defun iel:blk-circulo (name / e d r c)
+  (setq e (tblobjname "BLOCK" name) r 0.0)
+  (while (setq e (entnext e))
+    (setq d (entget e))
+    (if (and (= (cdr (assoc 0 d)) "CIRCLE") (> (cdr (assoc 40 d)) r))
+      (setq r (cdr (assoc 40 d)) c (cdr (assoc 10 d)))))
+  c)
+;; mueve el punto base de name al centro de su círculo y corrige las inserciones para que nada se mueva.
+;; Devuelve (nombre estado desplazamiento inserciones)
+(defun iel:blk-centrar (name / blk o0 c dx dy ss i e ed sx sy r wx wy n)
+  (setq blk (vl-catch-all-apply 'vla-item (list (vla-get-blocks (iel:doc)) name)))
+  (cond
+    ((vl-catch-all-error-p blk) (list name "no está en el dibujo" 0.0 0))
+    ((= (vl-catch-all-apply 'vla-get-isdynamicblock (list blk)) :vlax-true)
+     (list name "es bloque dinámico: cambie su punto base con BEDIT" 0.0 0))
+    ((not (setq c (iel:blk-circulo name))) (list name "no tiene círculo" 0.0 0))
+    (T
+     (setq o0 (vlax-safearray->list (vlax-variant-value (vla-get-origin blk))))
+     (setq dx (- (car c) (car o0)) dy (- (cadr c) (cadr o0)))
+     (if (< (distance '(0.0 0.0) (list dx dy)) 1e-9)
+       (list name "ya estaba en el centro" 0.0 0)
+       (progn
+         (vla-put-origin blk (vlax-3d-point (list (car c) (cadr c) (if (caddr o0) (caddr o0) 0.0))))
+         (setq n 0)
+         (if (setq ss (ssget "_X" (list '(0 . "INSERT") (cons 2 name))))
+           (repeat (setq i (sslength ss))
+             (setq e (ssname ss (setq i (1- i))) ed (entget e))
+             (setq sx (cdr (assoc 41 ed)) sy (cdr (assoc 42 ed)) r (cdr (assoc 50 ed)))
+             (setq wx (- (* sx dx (cos r)) (* sy dy (sin r))) wy (+ (* sx dx (sin r)) (* sy dy (cos r))))
+             (iel:capa-desbloquear (cdr (assoc 8 ed)))
+             (setq ed (subst (list 10 (+ (car (cdr (assoc 10 ed))) wx) (+ (cadr (cdr (assoc 10 ed))) wy)
+                                   (caddr (cdr (assoc 10 ed))))
+                             (assoc 10 ed) ed))
+             (entmod ed)
+             (setq n (1+ n))))
+         (list name "centrado" (distance '(0.0 0.0) (list dx dy)) n))))))
+;; bloques de apagadores del dibujo (los del catálogo y los de respaldo)
+(defun iel:blk-centrar-def (/ r)
+  (foreach k *iel-blk-centrar*
+    (foreach b (list (nth 3 (iel:tipo k)) (nth 7 (iel:tipo k)))
+      (if (and (tblsearch "BLOCK" b) (not (member b r))) (setq r (cons b r)))))
+  (reverse r))
+
+(defun c:IELCENTRAR (/ l)
+  (iel:start '())
+  (foreach x (iel:blk-centrar-def)
+    (setq l (iel:blk-centrar x))
+    (princ (strcat "\n" (nth 0 l) ": " (nth 1 l)
+                   (if (> (nth 3 l) 0) (strcat " (" (itoa (nth 3 l)) " inserciones corregidas, no se movieron)") ""))))
   (iel:end))
 
 ;;; ---- cuadros de diálogo DCL (embebidos) ----
@@ -1353,11 +1597,13 @@
     ("&Proyecto" (("&Configurar proyecto..." "IELCONFIG") ("Crear &capas y estilos" "IELCAPAS")
                   ("&Biblioteca de símbolos..." "IELBIBLIO") ("&Reconocer plano ya dibujado" "IELRECONOCER")))
     ("--")
-    ("&Tablero / centro de carga" "IELTABLERO") ("&Luminarias" "IELLUM") ("&Apagadores y zonas" "IELAPAG")
+    ("&Tablero / centro de carga" "IELTABLERO") ("Tablero de &referencia (otra planta)" "IELTABREF")
+    ("&Luminarias" "IELLUM") ("&Apagadores y zonas" "IELAPAG")
     ("Contactos y &salidas" "IELSALIDA") ("--")
     ("Cambiar &datos de salidas" "IELDATOS") ("Actualizar &etiquetas de circuito" "IELETQ")
     ("Res&umen por tablero y circuito" "IELRESUMEN") ("--")
-    ("Cuadro de &simbología" "IELSIMBOLOGIA") ("--") ("Ayuda" "IELAYUDA")))
+    ("Cuadro de &simbología" "IELSIMBOLOGIA") ("Punto base de apagadores al &centro" "IELCENTRAR")
+    ("--") ("Ayuda" "IELAYUDA")))
 (defun iel:menu-llenar (pm l / r sm)
   (setq r 0)
   (foreach it l
@@ -1416,7 +1662,7 @@
 (defun c:IELAYUDA ()
   (textscr)
   (foreach l
-    '("IEL v0.1 - Instalaciones eléctricas en baja tensión (etapa 1)"
+    '("IEL v0.3 - Instalaciones eléctricas en baja tensión"
       ""
       " IELCONFIG      Escala, unidades, altura de texto, sistema y tensiones, datos del proyecto."
       " IELCAPAS       Crea las capas IE- y los estilos de texto."
@@ -1424,6 +1670,7 @@
       " IELRECONOCER   Da datos IEL a un plano ya dibujado: luminarias (NOMBRE/ZONA/CTO),"
       "                apagadores (ZONA), contactos (toma el texto TB.15 más cercano) y tableros."
       " IELTABLERO     Tablero con clave (TA, TB...), sistema y de qué tablero se alimenta."
+      " IELTABREF      El mismo tablero en otra planta (solo se ve; no cuenta dos veces)."
       " IELLUM         Luminarias: tipo, W, tablero, circuito y zona de apagado."
       " IELAPAG        Apagadores: zona (o Igual a otro, para escalera) y las luminarias que controla."
       " IELSALIDA      Contactos, 220 V, equipos, voz y datos, cajas, varilla de tierra."
@@ -1431,6 +1678,7 @@
       " IELETQ         Vuelve a escribir las etiquetas de circuito (TB.15) de todo el dibujo."
       " IELRESUMEN     Salidas y W por tablero y circuito; guarda <dibujo>_circuitos.csv."
       " IELSIMBOLOGIA  Cuadro SÍMBOLO / CANTIDAD / DESCRIPCIÓN de alumbrado, contactos o fuerza."
+      " IELCENTRAR     Punto base de apagadores, control de ventilador y fotocelda al centro del círculo."
       "")
     (princ (strcat "\n" l)))
   (princ))
@@ -1463,14 +1711,15 @@
 ;;;  Nada de este archivo usa el modelador 3D.
 ;;; ===========================================================================
 
-(setq *iel-api-ver* "1.0")
+(setq *iel-api-ver* "1.1")
 (setq *iel-api* nil)
 (setq *iel-api-avisos* nil)
 (setq *iel-api-msg* nil)
 (setq *iel-api-funcs*
   '(iel:api-version iel:api-catalogo iel:api-config iel:api-info iel:api-tablero iel:api-salida
     iel:api-lum iel:api-apag iel:api-datos iel:api-mover iel:api-borrar iel:api-reconocer
-    iel:api-resumen iel:api-etiquetas iel:api-simbologia iel:api-lote))
+    iel:api-resumen iel:api-etiquetas iel:api-simbologia iel:api-lote
+    iel:api-canal iel:api-canales iel:api-mod-canal iel:api-borrar-ent iel:api-tablero-ref iel:api-centrar))
 
 ;;; ---------------------------------------------------------------------------
 ;;;  Utilerías
@@ -1880,7 +2129,8 @@
     (setq e (iel:api-ent h) d (iel:dat e))
     (cond
       ((not d) (iel:api-aviso (strcat h ": no tiene datos IEL (use iel:api-reconocer).")))
-      ((= (iel:dat-v d "TIPO" "") "TABLERO") (iel:api-aviso (strcat h ": es un tablero; no se cambia aquí.")))
+      ((member (iel:dat-v d "TIPO" "") '("TABLERO" "TABREF")) (iel:api-aviso (strcat h ": es un tablero; no se cambia aquí.")))
+      ((= (iel:dat-v d "TIPO" "") "CAN") (iel:api-aviso (strcat h ": es una canalización; use iel:api-mod-canal.")))
       (T
        (iel:dat-set e cam)
        (if (assoc "ZONA" cam) (iel:setatts e (list (assoc "ZONA" cam))))
@@ -1891,7 +2141,7 @@
 
 ;; (iel:api-mover handle opts)  opts: punto | dx dy, ang. La etiqueta ligada se mueve igual.
 (defun iel:api-mover (h opts / e o p0 p1 dx dy t1 a)
-  (setq e (iel:api-ent h) o (vlax-ename->vla-object e) p0 (cdr (assoc 10 (entget e))))
+  (setq e (iel:api-ent h) o (vlax-ename->vla-object e) p0 (iel:3d (cdr (assoc 10 (entget e)))))
   (cond
     ((iel:api-get opts "punto" nil) (setq p1 (iel:api-pt (iel:api-get opts "punto" nil))))
     (T (setq dx (iel:api-num (iel:api-get opts "dx" nil) 0.0) dy (iel:api-num (iel:api-get opts "dy" nil) 0.0)
@@ -1900,9 +2150,9 @@
   (vla-move o (vlax-3d-point p0) (vlax-3d-point p1))
   (if (setq t1 (iel:etq-ent e))
     (vla-move (vlax-ename->vla-object t1) (vlax-3d-point p0) (vlax-3d-point p1)))
-  (if (setq a (iel:api-get opts "ang" nil))
+  (if (and (setq a (iel:api-get opts "ang" nil)) (= (cdr (assoc 0 (entget e))) "INSERT"))
     (vla-put-rotation o (* pi (/ (iel:api-num a 0.0) 180.0))))
-  (iel:api-salida-obj e))
+  (if (= (iel:dat-v (iel:dat e) "TIPO" "") "CAN") (iel:canal-obj e) (iel:api-salida-obj e)))
 
 ;; borra salidas y su etiqueta ligada
 (defun iel:api-borrar (hs / n e t1)
@@ -1965,3 +2215,184 @@
   (if (not (setq n (iel:simbologia pl p)))
     (iel:api-falla "No hay símbolos IEL de ese tipo en el dibujo."))
   n)
+
+;;; ---------------------------------------------------------------------------
+;;;  CANALIZACIONES (API 1.1)
+;;; ---------------------------------------------------------------------------
+;; texto de una lista o cadena: ("TA.3" "TA.5") -> "TA.3, TA.5"
+(defun iel:api-txt-lista (v sep)
+  (if (and v (listp v) (not (and (cdr v) (atom (cdr v)))))
+    (iel:join (mapcar 'iel:api-txt v) sep)
+    (iel:api-txt v)))
+(defun iel:api-canal-pts (pts / l)
+  (if (not (and (listp pts) (listp (car pts))))
+    (iel:api-falla "puntos debe ser una lista de puntos ((x y) (x y) ...)."))
+  (setq l (mapcar 'iel:api-pt pts))
+  (if (< (length l) 2) (iel:api-falla "Una canalización necesita al menos 2 puntos."))
+  l)
+;; datos de la canalización: los de d0 (o los de omisión) cambiados por opts
+(defun iel:canal-datos (opts d0 / d v x)
+  (setq d (if d0 d0 (list (cons "TIPO" "CAN") (cons "CAN" "LOSA") (cons "D" (itoa (iel:cfg "CAND" 16)))
+                          (cons "CURVAS" "RADIO") (cons "ETQON" "1"))))
+  (if (setq v (iel:api-get opts "tipo" nil))
+    (progn
+      (setq x (strcase (iel:api-txt v)))
+      (if (not (member x '("LOSA" "PISO"))) (iel:api-falla "tipo debe ser LOSA o PISO."))
+      (setq d (iel:dat-sub d "CAN" x))))
+  (if (setq v (iel:api-get opts "diametro" nil))
+    (progn
+      (setq x (fix (+ 0.5 (iel:api-num v 0.0))))
+      (if (not (member x *iel-diam-tubo*))
+        (iel:api-falla (strcat "Diámetro " (itoa x) " mm no está en la tabla: "
+                               (iel:join (mapcar 'itoa *iel-diam-tubo*) ", ") " mm.")))
+      (iel:setcfg "CAND" x)
+      (setq d (iel:dat-sub d "D" (itoa x)))))
+  (if (setq v (assoc "circuitos" (mapcar '(lambda (p) (if (and (listp p) (= (type (car p)) 'STR)) (cons (strcase (car p) T) (cdr p)) p))
+                                         (if (listp opts) opts nil))))
+    (setq d (iel:dat-sub d "CTOS" (strcase (iel:api-txt-lista (cdr v) ", ")))))
+  (if (setq v (assoc "cables" (mapcar '(lambda (p) (if (and (listp p) (= (type (car p)) 'STR)) (cons (strcase (car p) T) (cdr p)) p))
+                                      (if (listp opts) opts nil))))
+    (setq d (iel:dat-sub d "CAB" (iel:api-txt-lista (cdr v) " + "))))
+  (if (setq v (iel:api-get opts "curvas" nil))
+    (progn
+      (setq x (strcase (iel:api-txt v)))
+      (setq x (cond ((wcmatch x "RADIO*") "RADIO") ((wcmatch x "ARCO*") "ARCO") ((wcmatch x "NO,RECT*,NINGUNA,SIN") "NO")
+                    (T (iel:api-falla "curvas debe ser RADIO, ARCO o NO."))))
+      (setq d (iel:dat-sub d "CURVAS" x))))
+  (if (setq v (iel:api-get opts "bulge" nil))
+    (setq d (iel:dat-sub d "BULGE" (if (listp v) (iel:join (mapcar '(lambda (b) (rtos (iel:api-num b 0.0) 2 4)) v) ",")
+                                     (rtos (iel:api-num v 0.25) 2 4)))))
+  (if (assoc "etiqueta" (mapcar '(lambda (p) (if (and (listp p) (= (type (car p)) 'STR)) (cons (strcase (car p) T) (cdr p)) p))
+                                (if (listp opts) opts nil)))
+    (setq d (iel:dat-sub d "ETQON" (if (iel:api-sino (iel:api-get opts "etiqueta" nil)) "1" "0"))))
+  (if (setq v (iel:api-get opts "texto" nil)) (setq d (iel:dat-sub d "TXT" (iel:api-txt v))))
+  d)
+
+;; datos de una canalización para el JSON
+(defun iel:canal-obj (e / d vs)
+  (setq d (iel:dat e) vs (iel:canal-verts e))
+  (iel:api-obj
+    (list (cons "handle" (iel:handle e)) (cons "tipo" (iel:dat-v d "CAN" ""))
+          (cons "diametro" (atoi (iel:dat-v d "D" "0"))) (cons "circuitos" (iel:dat-v d "CTOS" ""))
+          (cons "cables" (iel:dat-v d "CAB" "")) (cons "curvas" (iel:dat-v d "CURVAS" ""))
+          (cons "capa" (cdr (assoc 8 (entget e))))
+          (cons "longitud" (iel:api-r (vlax-curve-getdistatparam e (vlax-curve-getendparam e))))
+          (cons "puntos" (mapcar 'iel:api-ptj (iel:canal-puntos e)))
+          (cons "vertices" (mapcar '(lambda (v) (append (iel:api-ptj (car v)) (list (iel:api-r (cadr v))))) vs))
+          (cons "etiqueta" (iel:handle (iel:etq-ent e))) (cons "texto" (iel:canal-texto d)))))
+
+;; (iel:api-canal puntos opts)  opts: tipo (LOSA|PISO), diametro (16 21 27 35 41 53), circuitos, cables,
+;;   curvas (RADIO = curvas con el radio de la NOM en cada quiebre | ARCO = tramos curvos con bulge | NO),
+;;   bulge (número o lista, para ARCO), etiqueta (T|NO), texto (etiqueta propia)
+(defun iel:api-canal (pts opts)
+  (setq pts (iel:api-canal-pts pts))
+  (iel:canal-obj (iel:canal-hacer nil pts (iel:canal-datos opts nil))))
+
+;; (iel:api-mod-canal handle opts)  opts: puntos | dx dy, y los mismos datos que iel:api-canal.
+;; Conserva el handle; sin puntos rehace la geometría desde sus puntos de control actuales.
+(defun iel:api-mod-canal (h opts / e d pts dx dy)
+  (setq e (iel:api-ent h) d (iel:dat e))
+  (if (/= (iel:dat-v d "TIPO" "") "CAN") (iel:api-falla (strcat h ": no es una canalización IEL.")))
+  (setq pts (if (iel:api-get opts "puntos" nil) (iel:api-canal-pts (iel:api-get opts "puntos" nil)) (iel:canal-puntos e)))
+  (setq dx (iel:api-num (iel:api-get opts "dx" nil) 0.0) dy (iel:api-num (iel:api-get opts "dy" nil) 0.0))
+  (if (or (/= dx 0.0) (/= dy 0.0))
+    (setq pts (mapcar '(lambda (p) (list (+ (car p) dx) (+ (cadr p) dy))) pts)))
+  (iel:canal-obj (iel:canal-hacer e pts (iel:canal-datos opts d))))
+
+;; (iel:api-canales opts)  opts: handles | p1 p2 (algún vértice dentro), circuito (texto que contenga)
+(defun iel:api-canales (opts / hs p1 p2 cto l r ss i e n)
+  (setq hs (iel:api-get opts "handles" nil) p1 (iel:api-get opts "p1" nil) p2 (iel:api-get opts "p2" nil)
+        cto (strcase (iel:api-txt (iel:api-get opts "circuito" ""))))
+  (if (= (type hs) 'STR) (setq hs (list hs)))
+  (if (or p1 p2) (setq p1 (iel:api-pt p1) p2 (iel:api-pt p2)))
+  (setq l (if hs (mapcar 'iel:api-ent hs) (iel:canales)))
+  (foreach e l
+    (if (and (= (iel:dat-v (iel:dat e) "TIPO" "") "CAN")
+             (or (= cto "") (vl-string-search cto (strcase (iel:dat-v (iel:dat e) "CTOS" ""))))
+             (or (not p1)
+                 (vl-some '(lambda (v) (and (<= (min (car p1) (car p2)) (car (car v)) (max (car p1) (car p2)))
+                                            (<= (min (cadr p1) (cadr p2)) (cadr (car v)) (max (cadr p1) (cadr p2)))))
+                          (iel:canal-verts e))))
+      (setq r (cons (iel:canal-obj e) r))))
+  ;; polilíneas en capas de canalización sin datos IEL (dibujadas a mano)
+  (setq n 0)
+  (if (setq ss (ssget "_X" '((0 . "LWPOLYLINE,POLYLINE,LINE,ARC") (410 . "Model") (8 . "IE-CANLZ*"))))
+    (repeat (setq i (sslength ss))
+      (if (not (iel:es-iel (ssname ss (setq i (1- i))))) (setq n (1+ n)))))
+  (iel:api-obj (list (cons "canalizaciones" (iel:api-lista (reverse r))) (cons "sin_datos_iel" n))))
+
+;;; ---------------------------------------------------------------------------
+;;;  BORRAR ENTIDADES CUALESQUIERA (limpieza de tuberías y textos que no son IEL)
+;;; ---------------------------------------------------------------------------
+;; contorno de e dentro de la ventana (cruce = T: basta que la toque)
+(defun iel:ent-en-ventana (e p1 p2 cruce / o mn mx x1 y1 x2 y2 p)
+  (setq x1 (min (car p1) (car p2)) x2 (max (car p1) (car p2)) y1 (min (cadr p1) (cadr p2)) y2 (max (cadr p1) (cadr p2)))
+  (setq o (vlax-ename->vla-object e))
+  (if (vl-catch-all-error-p (vl-catch-all-apply 'vla-getboundingbox (list o 'mn 'mx)))
+    (and (setq p (cdr (assoc 10 (entget e)))) (<= x1 (car p) x2) (<= y1 (cadr p) y2))
+    (progn
+      (setq mn (vlax-safearray->list mn) mx (vlax-safearray->list mx))
+      (if cruce
+        (and (<= (car mn) x2) (>= (car mx) x1) (<= (cadr mn) y2) (>= (cadr mx) y1))
+        (and (>= (car mn) x1) (<= (car mx) x2) (>= (cadr mn) y1) (<= (cadr mx) y2))))))
+
+;; (iel:api-borrar-ent opts)  opts: handles | capas ("A,B" o lista, con comodines) + p1 p2,
+;;   modo (DENTRO = completa dentro | CRUCE = la toca), tipos ("LWPOLYLINE,TEXT"...), contar (T = solo cuenta)
+(defun iel:api-borrar-ent (opts / hs capas p1 p2 modo tipos contar fl ss i e l n nb cuenta tp t1)
+  (setq hs (iel:api-get opts "handles" nil) p1 (iel:api-get opts "p1" nil) p2 (iel:api-get opts "p2" nil)
+        capas (iel:api-txt-lista (iel:api-get opts "capas" nil) ",")
+        tipos (strcase (iel:api-txt-lista (iel:api-get opts "tipos" nil) ","))
+        modo (strcase (iel:api-txt (iel:api-get opts "modo" "DENTRO")))
+        contar (iel:api-sino (iel:api-get opts "contar" nil)))
+  (if (= (type hs) 'STR) (setq hs (list hs)))
+  (cond
+    (hs (setq l (mapcar 'iel:api-ent hs)))
+    ((= capas "") (iel:api-falla "Indique handles, o capas con una ventana p1 p2."))
+    ((not (and p1 p2)) (iel:api-falla "Con capas hace falta la ventana p1 p2 (para no borrar la capa completa por error)."))
+    (T
+     (setq p1 (iel:api-pt p1) p2 (iel:api-pt p2))
+     (setq fl (list (cons 8 capas) '(410 . "Model")))
+     (if (/= tipos "") (setq fl (cons (cons 0 tipos) fl)))
+     (if (setq ss (ssget "_X" fl))
+       (repeat (setq i (sslength ss))
+         (setq e (ssname ss (setq i (1- i))))
+         (if (iel:ent-en-ventana e p1 p2 (= modo "CRUCE")) (setq l (cons e l)))))))
+  (setq n 0 nb 0)
+  (foreach e l
+    (if (entget e)
+      (progn
+        (setq tp (cdr (assoc 0 (entget e))))
+        (setq cuenta (if (assoc tp cuenta) (subst (cons tp (1+ (cdr (assoc tp cuenta)))) (assoc tp cuenta) cuenta)
+                       (cons (cons tp 1) cuenta)))
+        (if (not contar)
+          (progn
+            (setq t1 (if (iel:es-iel e) (iel:etq-ent e)))
+            (if (entdel e)
+              (progn (setq n (1+ n)) (if (and t1 (entget t1)) (entdel t1)))
+              (setq nb (1+ nb))))))))
+  (if (> nb 0) (iel:api-aviso (strcat (itoa nb) " entidad(es) no se borraron (capa bloqueada).")))
+  (iel:api-obj (list (cons "encontradas" (length l)) (cons "borradas" n) (cons "solo_contar" (if contar T 'FALSE))
+                     (cons "por_tipo" (if cuenta (iel:api-obj (reverse cuenta)) 'VACIO)))))
+
+;;; ---------------------------------------------------------------------------
+;;;  TABLERO DE REFERENCIA Y PUNTO BASE DE BLOQUES
+;;; ---------------------------------------------------------------------------
+;; (iel:api-tablero-ref clave punto opts)  opts: ang. El mismo tablero en otra planta: solo se ve.
+(defun iel:api-tablero-ref (clave p opts / e)
+  (setq clave (strcase (iel:api-txt clave)) p (iel:api-pt p))
+  (if (not (member clave (mapcar 'car (iel:tableros))))
+    (iel:api-falla (strcat "No hay tablero " clave " en el dibujo: póngalo primero con iel:api-tablero.")))
+  (if (not (setq e (iel:tabref-insertar clave p (iel:api-ang opts 0.0))))
+    (iel:api-falla "No se pudo insertar la referencia del tablero."))
+  (iel:api-salida-obj e))
+
+;; (iel:api-centrar opts)  opts: bloques (nombres; por omisión los de apagadores, control de ventilador y fotocelda)
+(defun iel:api-centrar (opts / bs)
+  (setq bs (iel:api-get opts "bloques" nil))
+  (if (= (type bs) 'STR) (setq bs (list bs)))
+  (if (not bs) (setq bs (iel:blk-centrar-def)))
+  (iel:api-lista
+    (mapcar '(lambda (b / r) (setq r (iel:blk-centrar (iel:api-txt b)))
+               (iel:api-obj (list (cons "bloque" (nth 0 r)) (cons "estado" (nth 1 r))
+                                  (cons "desplazamiento" (iel:api-r (nth 2 r))) (cons "inserciones" (nth 3 r)))))
+            bs)))

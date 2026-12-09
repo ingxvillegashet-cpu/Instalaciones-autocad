@@ -132,11 +132,13 @@
     ("&Proyecto" (("&Configurar proyecto..." "IELCONFIG") ("Crear &capas y estilos" "IELCAPAS")
                   ("&Biblioteca de símbolos..." "IELBIBLIO") ("&Reconocer plano ya dibujado" "IELRECONOCER")))
     ("--")
-    ("&Tablero / centro de carga" "IELTABLERO") ("&Luminarias" "IELLUM") ("&Apagadores y zonas" "IELAPAG")
+    ("&Tablero / centro de carga" "IELTABLERO") ("Tablero de &referencia (otra planta)" "IELTABREF")
+    ("&Luminarias" "IELLUM") ("&Apagadores y zonas" "IELAPAG")
     ("Contactos y &salidas" "IELSALIDA") ("--")
     ("Cambiar &datos de salidas" "IELDATOS") ("Actualizar &etiquetas de circuito" "IELETQ")
     ("Res&umen por tablero y circuito" "IELRESUMEN") ("--")
-    ("Cuadro de &simbología" "IELSIMBOLOGIA") ("--") ("Ayuda" "IELAYUDA")))
+    ("Cuadro de &simbología" "IELSIMBOLOGIA") ("Punto base de apagadores al &centro" "IELCENTRAR")
+    ("--") ("Ayuda" "IELAYUDA")))
 (defun iel:menu-llenar (pm l / r sm)
   (setq r 0)
   (foreach it l
@@ -195,7 +197,7 @@
 (defun c:IELAYUDA ()
   (textscr)
   (foreach l
-    '("IEL v0.1 - Instalaciones eléctricas en baja tensión (etapa 1)"
+    '("IEL v0.3 - Instalaciones eléctricas en baja tensión"
       ""
       " IELCONFIG      Escala, unidades, altura de texto, sistema y tensiones, datos del proyecto."
       " IELCAPAS       Crea las capas IE- y los estilos de texto."
@@ -203,6 +205,7 @@
       " IELRECONOCER   Da datos IEL a un plano ya dibujado: luminarias (NOMBRE/ZONA/CTO),"
       "                apagadores (ZONA), contactos (toma el texto TB.15 más cercano) y tableros."
       " IELTABLERO     Tablero con clave (TA, TB...), sistema y de qué tablero se alimenta."
+      " IELTABREF      El mismo tablero en otra planta (solo se ve; no cuenta dos veces)."
       " IELLUM         Luminarias: tipo, W, tablero, circuito y zona de apagado."
       " IELAPAG        Apagadores: zona (o Igual a otro, para escalera) y las luminarias que controla."
       " IELSALIDA      Contactos, 220 V, equipos, voz y datos, cajas, varilla de tierra."
@@ -210,6 +213,7 @@
       " IELETQ         Vuelve a escribir las etiquetas de circuito (TB.15) de todo el dibujo."
       " IELRESUMEN     Salidas y W por tablero y circuito; guarda <dibujo>_circuitos.csv."
       " IELSIMBOLOGIA  Cuadro SÍMBOLO / CANTIDAD / DESCRIPCIÓN de alumbrado, contactos o fuerza."
+      " IELCENTRAR     Punto base de apagadores, control de ventilador y fotocelda al centro del círculo."
       "")
     (princ (strcat "\n" l)))
   (princ))

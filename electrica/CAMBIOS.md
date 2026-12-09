@@ -1,5 +1,12 @@
 # IEL – Registro de versiones
 
+## v0.3.0 – 9 dic 2026
+**Canalizaciones** (API 1.1, `src/50_canalizacion.lsp`): la tubería conduit se dibuja como polilínea con datos IEL (tipo LOSA o PISO, diámetro 16 a 53 mm, circuitos, cables). En cada quiebre pone la curva con el radio de la NOM-001-SEDE-2012, Cap. 10, Tabla 2 (columna «otras curvas»: 16→102, 21→127, 27→152, 35→203, 41→254, 53→305 mm), o dibuja cada tramo curvo (ARCO, con bulge). Etiqueta ligada con circuitos, cables y diámetro sobre el tramo más largo. Capas nuevas IE-CANLZ-LOSA (continua), IE-CANLZ-PISO (discontinua) e IE-CANLZ-TEXT.
+- API: `iel:api-canal`, `iel:api-canales` (leer), `iel:api-mod-canal` (cambiar sin redibujar, conserva el handle), `iel:api-borrar-ent` (borrar por handles o por capas en una ventana, también lo que no es IEL; opción de solo contar), `iel:api-tablero-ref`, `iel:api-centrar`.
+- **IELTABREF**: el mismo tablero en otra planta (p. ej. la de fuerza) como referencia gráfica, sin duplicar sus datos; no cuenta otra vez en resumen ni simbología. IELRECONOCER marca así los tableros dibujados dos veces.
+- **IELCENTRAR**: pasa el punto base de apagadores, control de ventilador y fotocelda al centro de su círculo, sin mover lo ya dibujado.
+- Corregido IELRESUMEN: con un equipo con descripción fallaba con «bad argument type: stringp T».
+
 ## v0.2.0 – 9 dic 2026
 **API sin diálogos para el MCP** (`src/80_api.lsp`, API 1.0): comando **IELAPI** (lee `%TEMP%\iel_api\entrada.lsp` y deja `salida.json`), como IHSAPI. Funciones `iel:api-*`: versión, catálogo, configuración, info, tablero, salida, luminaria, apagador, datos, mover, borrar, reconocer, resumen, etiquetas, simbología y lote. Con esto Claude dibuja y arma circuitos en eléctrica desde el MCP (herramientas `iel_*`, MCP 0.2.0).
 - IELSIMBOLOGIA funciona igual; por dentro el cuadro se arma en una función aparte que también usa la API.
