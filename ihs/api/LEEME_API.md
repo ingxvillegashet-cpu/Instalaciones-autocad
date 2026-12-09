@@ -1,4 +1,4 @@
-# API de IHS sin diálogos (src/80_api.lsp), v1.8
+# API de IHS sin diálogos (src/80_api.lsp), v1.9
 
 Sirve para que el MCP (o cualquier script) dibuje y calcule con IHS sin abrir ventanas ni hacer preguntas.
 Todo lo que hace la API cabe en un solo paso de deshacer (U).
@@ -30,6 +30,7 @@ Coordenadas en el SCU universal (WCS) y en unidades de dibujo; ángulos en grado
 | `(ihs:api-geom opts)` | solo lectura: segmentos [x1 y1 x2 y2 capa] de la arquitectura en la ventana `p1` `p2`, también dentro de bloques y xrefs. opts: `capas` (comodín), `solo_capas` T, `max` |
 | `(ihs:api-polis opts)` | solo lectura: polilíneas completas (LWPOLYLINE y POLYLINE 2D) del espacio modelo, sin tuberías IHS ni xrefs: handle, capa, cerrada, `area_m2` (arcos incluidos), `perimetro_m`, `centro`, `caja`, `vertices` [x y bulge]. opts: `capas` (comodín), `p1` `p2` (ventana), `cerradas` (T), `vertices` (T), `max` (500) |
 | `(ihs:api-simb-mod handle opts)` | cambia un símbolo IHS ya insertado sin borrarlo. opts: `area` (m2, solo IHS_COLPL), `atts` (("TAG" . "valor") ...) |
+| `(ihs:api-tub-datos handle opts)` | cambia datos de una tubería sin moverla (mismo handle) y rehace etiquetas/flechas. opts: `pend` (%) o `ni` `nf` (niveles inicio/final, m), `dia`, `mat`, `fijo`, `tramo`, `clave` |
 | `(ihs:api-reg-mod handle opts)` | cambia un registro ya puesto sin borrarlo (handle, punto, giro y número iguales) y rehace su etiqueta. opts: `nt` `na` (m), `med` ("50x70"), `tipo` (C/K), `limpiar` (T: borra etiquetas repetidas del mismo número a menos de 3 m) |
 | `(ihs:api-areas-trib opts)` | áreas tributarias: una polilínea cerrada por coladera IHS_COLPL en la capa `capa` ("IP-AREA-TRIB"); punto en polígono por la inserción. Avisa polígonos sin coladera o con varias y coladeras fuera o en dos polígonos (esas no se asignan). opts: `aplicar` (T guarda las áreas), `intensidad` (mm/h) y `c` (0.95) para `q_lps` |
 | `(ihs:api-rotulo p1 p2 p3 opts)` | rótulo de grupo como IHSROTULO (elipse p1-p2 atravesada, texto en p3). opts: `quitar_etq` (T) |

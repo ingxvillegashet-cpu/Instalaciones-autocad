@@ -2,6 +2,12 @@
 
 El número de versión aparece al cargar la aplicación ("IHS v2.2.0 cargado") y en el menú principal (comando IHS).
 
+## v2.2.4 – 9 dic 2026
+
+**Cambiar pendiente, diámetro o material de una tubería desde el MCP** (solo la API, API 1.9; motor sin cambios)
+
+- `ihs:api-tub-datos`: cambia pendiente, diámetro, material, tramo o «fijo» de una tubería ya dibujada sin moverla ni borrarla (mismo handle). La pendiente se puede dar en % o con los niveles de inicio y final (`ni`, `nf`): la calcula con el largo de la tubería. Rehace sus etiquetas y flechas. Avisa si en drenaje queda abajo de 1 %.
+
 ## v2.2.3 – 9 dic 2026
 
 **Modificar registros desde el MCP** (solo la API, API 1.8; motor sin cambios)

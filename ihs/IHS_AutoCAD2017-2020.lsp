@@ -6,7 +6,7 @@
 ;;;  Comando principal: IHS
 ;;; ===========================================================================
 (vl-load-com)
-(setq *ihs-ver* "2.2.3")
+(setq *ihs-ver* "2.2.4")
 (setq *ihs-acad* (vlax-get-acad-object))
 (defun ihs:doc () (vla-get-activedocument *ihs-acad*))
 (defun ihs:space () (vla-get-block (vla-get-activelayout (ihs:doc))))
@@ -8342,7 +8342,7 @@ Consumo diario del dibujo: " (nth 1 l) " L/día."))))
 ;;;  Nada de este archivo usa el modelador 3D (sin sólidos, regiones ni superficies).
 ;;; ===========================================================================
 
-(setq *ihs-api-ver* "1.8")
+(setq *ihs-api-ver* "1.9")
 (setq *ihs-api* nil)
 (setq *ihs-api-opts* nil)
 (setq *ihs-api-avisos* nil)
@@ -8355,7 +8355,7 @@ Consumo diario del dibujo: " (nth 1 l) " L/día."))))
   '(ihs:api-version ihs:api-catalogo ihs:api-info ihs:api-config ihs:api-tub ihs:api-mueble
     ihs:api-simb ihs:api-reg ihs:api-borrar ihs:api-mover-tub ihs:api-geom ihs:api-rotulo ihs:api-rotulos
     ihs:api-borrar-rotulo ihs:api-equipos ihs:api-equipo ihs:api-quitar ihs:api-calcular ihs:api-lote
-    ihs:api-polis ihs:api-simb-mod ihs:api-areas-trib ihs:api-reg-mod))
+    ihs:api-polis ihs:api-simb-mod ihs:api-areas-trib ihs:api-reg-mod ihs:api-tub-datos))
 
 ;;; ---------------------------------------------------------------------------
 ;;;  Utilerías
@@ -9201,6 +9201,60 @@ Consumo diario del dibujo: " (nth 1 l) " L/día."))))
         (if (ihs:api-sino (ihs:api-get opts "flu" nil)) (foreach x (ihs:flechas-de e) (entdel x) (setq m (1+ m)))))
       (ihs:api-aviso (strcat (ihs:api-txt h) " no es una tubería IHS."))))
   (ihs:api-obj (list (cons "etiquetas" n) (cons "flechas" m))))
+
+;;; ---------------------------------------------------------------------------
+;;;  DATOS DE UNA TUBERÍA YA DIBUJADA (sin moverla ni borrarla)
+;;;  (ihs:api-tub-datos handle opts)
+;;;   opts: pend (%), o ni y nf (niveles de inicio y final en m: pend = (ni - nf) / largo · 100),
+;;;         dia (mm), mat, fijo (T/NO), tramo, clave
+;;;  Rehace las etiquetas y flechas que tenía. Avisa si la pendiente queda abajo de 1 % en drenaje.
+;;; ---------------------------------------------------------------------------
+(defun ihs:api-tub-datos (h opts / e d sis fam mat dia pend via tp cl largo ni nf an etq flu f)
+  (setq e (ihs:api-ent h) d (ihs:getdata e))
+  (if (not d) (ihs:api-falla (strcat h " no es una tubería IHS.")))
+  (setq sis (nth 0 d) fam (ihs:sis-fam sis)
+        mat (if (ihs:api-get opts "mat" nil) (ihs:api-mat fam (ihs:api-get opts "mat" nil)) (nth 1 d))
+        dia (if (ihs:api-get opts "dia" nil) (ihs:api-txt (ihs:api-get opts "dia" nil)) (nth 2 d))
+        via (nth 4 d)
+        tp (strcase (ihs:api-txt (ihs:api-get opts "tramo" (nth 5 d))))
+        cl (strcase (ihs:api-txt (ihs:api-get opts "clave" (nth 6 d))))
+        largo (/ (ihs:largo e) (ihs:u))
+        ni (ihs:api-num (ihs:api-get opts "ni" nil) nil)
+        nf (ihs:api-num (ihs:api-get opts "nf" nil) nil))
+  (if (not (member dia (ihs:diams fam)))
+    (ihs:api-falla (strcat "Ø " dia " mm no es comercial para " fam ". Opciones: " (ihs:join (ihs:diams fam) " "))))
+  (if (not (member tp (ihs:tramos-de sis)))
+    (ihs:api-falla (strcat "Tipo de tramo «" tp "» no va en " sis ". Opciones: " (ihs:join (ihs:tramos-de sis) " "))))
+  (cond
+    ((and ni nf)
+     (if (not (ihs:grav-p sis)) (ihs:api-falla "«ni»/«nf» solo aplican en drenaje (gravedad)."))
+     (if (<= largo 0) (ihs:api-falla "La tubería no tiene largo."))
+     (setq pend (* 100.0 (/ (- ni nf) largo)))
+     (if (<= pend 0) (ihs:api-falla "El nivel final debe quedar abajo del inicial (la tubería va en el sentido del flujo).")))
+    ((or ni nf) (ihs:api-falla "Dé los dos niveles: «ni» (inicio) y «nf» (final)."))
+    ((ihs:api-get opts "pend" nil)
+     (if (not (ihs:grav-p sis)) (ihs:api-falla "La pendiente solo aplica en drenaje (gravedad)."))
+     (setq pend (ihs:api-num (ihs:api-get opts "pend" nil) (nth 3 d))))
+    (T (setq pend (nth 3 d))))
+  (setq pend (/ (fix (+ (* pend 100.0) 0.5)) 100.0))       ; 2 decimales
+  (if (and (ihs:grav-p sis) (/= sis "VEN") (< pend 1.0))
+    (ihs:api-aviso (strcat "Pendiente " (rtos pend 2 2) " % menor que 1 %: revise velocidad de autolimpieza.")))
+  (setq an (ihs:api-anot e)
+        etq (if (caddr an) T nil) flu (if (cadddr an) T nil))
+  (ihs:capa-desbloquear (cdr (assoc 8 (entget e))))
+  (ihs:paso "API: datos de tubería")
+  (ihs:api-anot-borrar an)
+  (ihs:setdata7 e sis mat dia pend via tp (if (member tp '("DIS" "RAM")) cl ""))
+  (if (setq f (ihs:api-get opts "fijo" nil)) (ihs:fijo-put e (ihs:api-sino f)))
+  (ihs:auto-etq e etq flu)
+  (if (> (ihs:real-borrar (list (ihs:handle e))) 0)
+    (ihs:api-aviso "Se borró la tubería a grosor real: vuelva a correr IHSREAL."))
+  (ihs:api-obj
+    (append
+      (list (cons "handle" (ihs:handle e)) (cons "sistema" sis) (cons "material" mat) (cons "diametro" dia)
+            (cons "pendiente" pend) (cons "pendiente_anterior" (nth 3 d)) (cons "largo_m" (ihs:api-r largo))
+            (cons "tramo" tp) (cons "fijo" (if (ihs:fijo-p e) T 'FALSE)))
+      (if (and ni nf) (list (cons "ni" ni) (cons "nf" nf) (cons "desnivel_m" (ihs:api-r (- ni nf))))))))
 
 ;;; ---------------------------------------------------------------------------
 ;;;  MODIFICAR UN REGISTRO YA INSERTADO (conserva handle, punto, giro y número)
