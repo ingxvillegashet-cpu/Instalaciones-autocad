@@ -28,13 +28,13 @@
 ;;; ---------------------------------------------------------------------------
 ;;;  IELCONFIG
 ;;; ---------------------------------------------------------------------------
-(setq *iel-escalas* '("20" "25" "50" "75" "100" "125" "150" "200"))
+(setq *iel-escalas* '("5" "10" "15" "20" "25" "30" "40" "50" "75" "100" "125" "150" "200" "250" "300" "400" "500" "750" "1000"))
 (setq *iel-cfg-txt* '("PROY" "UBIC" "PROP" "DISENO"))
 (defun iel:dlg-cfg (/ id ok)
   (setq id (iel:dcl-id))
   (if (not (new_dialog "iel_cfg" id)) (exit))
   (iel:fill "esc" *iel-escalas*)
-  (set_tile "esc" (itoa (cond ((iel:pos (itoa (fix (iel:esc))) *iel-escalas*)) (3))))
+  (set_tile "esc" (itoa (cond ((iel:pos (itoa (fix (iel:esc))) *iel-escalas*)) ((iel:pos "75" *iel-escalas*)))))
   (iel:fill "uni" '("Metros" "Milímetros"))
   (set_tile "uni" (if (= (iel:cfg "UNI" "m") "mm") "1" "0"))
   (set_tile "txh" (rtos (iel:cfg "TXH" 2.0) 2 2))

@@ -28,6 +28,20 @@
       (iel:cmd-fin)))
   (if (iel:escala-existe nm) nm))
 
+;; todas las escalas de anotación «IEL 1:xx» (como IHS): se crean de una vez las que falten
+(setq *iel-escalas-anot* '(1 2 5 10 15 20 25 30 40 50 75 100 125 150 200 250 300 400 500 750 1000))
+(defun iel:escalas-crear-todas (/ l n)
+  (foreach x *iel-escalas-anot*
+    (if (not (iel:escala-existe (iel:esc-nombre x)))
+      (setq l (append l (list "_A" (iel:esc-nombre x) (strcat "1:" (rtos (* x (iel:u) 0.001) 2 6)))))))
+  (if l
+    (progn
+      (vl-catch-all-apply 'vl-cmdf (append (list "_.-SCALELISTEDIT") l (list "_E")))
+      (iel:cmd-fin)))
+  (setq n 0)
+  (foreach x *iel-escalas-anot* (if (iel:escala-existe (iel:esc-nombre x)) (setq n (1+ n))))
+  n)
+
 (defun iel:es-anot (e / r)
   (and e (entget e)
        (or (assoc -3 (entget e '("AcadAnnotative")))
@@ -38,6 +52,7 @@
 (defun iel:anot-preparar (/ nm)
   (if (not *iel-anot-listo*)
     (progn
+      (iel:escalas-crear-todas)
       (setq nm (iel:escala-crear (iel:esc)))
       (if (and nm (/= (strcase (getvar "CANNOSCALE")) (strcase nm)))
         (vl-catch-all-apply 'setvar (list "CANNOSCALE" nm)))
