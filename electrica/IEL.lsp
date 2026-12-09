@@ -6,7 +6,7 @@
 ;;;  Hermano de IHS: misma estructura (núcleo, datos, símbolos, interfaz) con prefijo iel:
 ;;; ===========================================================================
 (vl-load-com)
-(setq *iel-ver* "0.5.2")
+(setq *iel-ver* "0.6.0")
 (setq *iel-acad* (vlax-get-acad-object))
 (defun iel:doc () (vla-get-activedocument *iel-acad*))
 (defun iel:space () (vla-get-block (vla-get-activelayout (iel:doc))))
@@ -1935,7 +1935,7 @@
 ;;;  Nada de este archivo usa el modelador 3D.
 ;;; ===========================================================================
 
-(setq *iel-api-ver* "1.2")
+(setq *iel-api-ver* "1.3")
 (setq *iel-api* nil)
 (setq *iel-api-avisos* nil)
 (setq *iel-api-msg* nil)
@@ -1944,7 +1944,7 @@
     iel:api-lum iel:api-apag iel:api-datos iel:api-mover iel:api-borrar iel:api-reconocer
     iel:api-resumen iel:api-etiquetas iel:api-simbologia iel:api-lote
     iel:api-canal iel:api-canales iel:api-mod-canal iel:api-borrar-ent iel:api-tablero-ref iel:api-centrar
-    iel:api-tiro iel:api-anotativo))
+    iel:api-tiro iel:api-anotativo iel:api-insertar-archivo))
 
 ;;; ---------------------------------------------------------------------------
 ;;;  Utilerías
@@ -2710,3 +2710,80 @@
      (setq s (iel:anot-convertir))
      (vl-catch-all-apply 'setvar (list "ANNOALLVISIBLE" 0))
      (iel:api-obj (list (cons "anotativo" T) (cons "escala" (iel:esc-nombre (iel:esc))) (cons "convertidos" s))))))
+
+;;; ---------------------------------------------------------------------------
+;;;  INSERTAR UN DXF O DWG (cuadros, unifilares y detalles armados fuera) (API 1.3)
+;;; ---------------------------------------------------------------------------
+;; inserta el archivo como bloque temporal; devuelve el objeto o nil
+(defun iel:archivo-insertar (f p sc ang / ins0 o r e0)
+  (setq ins0 (getvar "INSUNITS"))
+  (setvar "INSUNITS" 0)
+  (setq o (vl-catch-all-apply 'vla-insertblock (list (iel:space) (vlax-3d-point p) f sc sc sc ang)))
+  (if (vl-catch-all-error-p o)
+    ;; DXF: -INSERT también lo acepta en AutoCAD reciente
+    (progn
+      (setq e0 (entlast) o nil)
+      (setq r (vl-catch-all-apply 'vl-cmdf
+                (list "_.-INSERT" f "_S" (rtos sc 2 8) "_R" (angtos ang 0 8) "_non" (trans p 0 1))))
+      (iel:cmd-fin)
+      (if (and (not (vl-catch-all-error-p r)) (entlast) (not (eq (entlast) e0))
+               (= (cdr (assoc 0 (entget (entlast)))) "INSERT"))
+        (setq o (vlax-ename->vla-object (entlast))))))
+  (setvar "INSUNITS" ins0)
+  o)
+;; DXF -> DWG temporal abriéndolo en AutoCAD (último recurso)
+(defun iel:dxf-a-dwg (f / docs cur d dwg)
+  (setq dwg (vl-filename-mktemp "ielins" nil ".dwg") docs (vla-get-documents *iel-acad*) cur (iel:doc))
+  (setq d (vl-catch-all-apply 'vla-open (list docs f :vlax-true)))
+  (if (not (vl-catch-all-error-p d))
+    (progn
+      (vl-catch-all-apply 'vla-saveas (list d dwg))
+      (vl-catch-all-apply 'vla-close (list d :vlax-false))
+      (vl-catch-all-apply 'vla-activate (list cur))))
+  (if (findfile dwg) dwg))
+
+;; (iel:api-insertar-archivo ruta punto opts)  opts: escala (1), ang (grados), explotar (T), capa (para lo que
+;; venga en la capa 0). Inserta el DXF/DWG con su origen en punto, lo explota (cada objeto conserva su capa) y
+;; borra la definición de bloque temporal. Devuelve cuántos objetos, sus capas y el contorno.
+(defun iel:api-insertar-archivo (f p opts / ext sc ang o objs nb blk capas mn mx x0 y0 x1 y1 tmp lay0 n)
+  (setq f (iel:api-txt f) ext (strcase (cond ((vl-filename-extension f)) (""))))
+  (if (not (member ext '(".DWG" ".DXF"))) (iel:api-falla "Solo se insertan archivos .dwg o .dxf."))
+  (if (not (findfile f)) (iel:api-falla (strcat "No existe el archivo " f)))
+  (setq p (iel:api-pt p) sc (iel:api-num (iel:api-get opts "escala" nil) 1.0) ang (iel:api-ang opts 0.0)
+        lay0 (iel:api-txt (iel:api-get opts "capa" "")))
+  (setq nb (vl-filename-base f))
+  (if (tblsearch "BLOCK" nb)
+    ;; copia con otro nombre para no tomar una definición vieja del mismo nombre
+    (progn
+      (setq tmp (vl-filename-mktemp "ielins" nil ext))
+      (vl-file-copy f tmp)
+      (setq f tmp nb (vl-filename-base tmp))))
+  (if (not (setq o (iel:archivo-insertar f p sc ang)))
+    (if (and (= ext ".DXF") (setq tmp (iel:dxf-a-dwg f)))
+      (setq nb (vl-filename-base tmp) o (iel:archivo-insertar tmp p sc ang))))
+  (if (not o) (iel:api-falla (strcat "AutoCAD no pudo insertar " f ". Pruebe guardarlo como DWG.")))
+  (if (/= lay0 "") (progn (iel:capa lay0 7 "Continuous" -3 "Insertado por IEL") (vla-put-layer o lay0)))
+  (setq blk (vla-get-name o))
+  (cond
+    ((iel:api-sino (iel:api-get opts "explotar" T))
+     (setq objs (vl-catch-all-apply 'vlax-invoke (list o 'Explode)))
+     (if (vl-catch-all-error-p objs)
+       (progn (iel:api-aviso "No se pudo explotar: queda como bloque.") (setq objs (list o)))
+       (progn
+         (vla-delete o)
+         (vl-catch-all-apply 'vla-delete (list (vla-item (vla-get-blocks (iel:doc)) blk))))))
+    (T (setq objs (list o))))
+  (if (and tmp (findfile tmp)) (vl-file-delete tmp))
+  (setq n 0)
+  (foreach x objs
+    (setq n (1+ n))
+    (if (not (member (vla-get-layer x) capas)) (setq capas (cons (vla-get-layer x) capas)))
+    (if (not (vl-catch-all-error-p (vl-catch-all-apply 'vla-getboundingbox (list x 'mn 'mx))))
+      (progn
+        (setq mn (vlax-safearray->list mn) mx (vlax-safearray->list mx))
+        (setq x0 (if x0 (min x0 (car mn)) (car mn)) y0 (if y0 (min y0 (cadr mn)) (cadr mn))
+              x1 (if x1 (max x1 (car mx)) (car mx)) y1 (if y1 (max y1 (cadr mx)) (cadr mx))))))
+  (iel:api-obj
+    (list (cons "objetos" n) (cons "explotado" (if (and objs (not (equal objs (list o)))) T 'FALSE))
+          (cons "capas" (iel:api-lista (acad_strlsort capas)))
+          (cons "p1" (if x0 (iel:api-ptj (list x0 y0)))) (cons "p2" (if x1 (iel:api-ptj (list x1 y1)))))))

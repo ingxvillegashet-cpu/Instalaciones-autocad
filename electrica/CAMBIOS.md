@@ -1,5 +1,8 @@
 # IEL – Registro de versiones
 
+## v0.6.0 – 9 dic 2026
+- `iel:api-insertar-archivo` (API 1.3): inserta un DXF o DWG en un punto, lo explota (cada objeto conserva su capa) y borra el bloque temporal. Para cuadros de cargas, unifilares y detalles armados con scripts. En el MCP: `autocad_insertar_archivo`.
+
 ## v0.5.2 – 9 dic 2026
 - Contactos, GFCI, 220 V, persianas, equipos, voz y datos, cajas, interruptor de seguridad, varilla y subidas/bajadas al mismo tamaño que luminarias y apagadores (círculo de 5 mm en el plano). Los ya dibujados cambian solos al abrir el dibujo.
 

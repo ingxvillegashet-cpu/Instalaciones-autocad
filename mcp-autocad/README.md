@@ -1,4 +1,4 @@
-# MCP para AutoCAD (v0.2.3)
+# MCP para AutoCAD (v0.2.4)
 
 Servidor MCP para que Claude dibuje y calcule en el AutoCAD 2027 de XAVIER: **instalaciones con IHS**
 (hidráulica, sanitaria, pluvial y gas, API `../ihs/src/80_api.lsp`) y **eléctricas con IEL** (desde la 0.2.0,
@@ -60,6 +60,7 @@ regresa a Claude. Todo lo de una llamada se deshace con un solo `U`. Las herrami
 | `iel_tiro` | tubería que sube o baja entre plantas (p. ej. a la azotea, para minisplits) |
 | `iel_anotativo` | textos IEL anotativos: convertir lo dibujado, agregar escala o desactivar |
 | `iel_lote` | varias piezas eléctricas en un solo deshacer |
+| `autocad_insertar_archivo` | mete un DXF/DWG (cuadro de cargas, unifilar, detalle) explotado y con sus capas |
 
 Desde la 0.2.1 (IEL 0.3.0, API 1.1). Para actualizar: Pull, cerrar AutoCAD, `electrica\INSTALAR.bat` y reiniciar Claude.
 
