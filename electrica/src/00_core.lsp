@@ -5,7 +5,7 @@
 ;;;  Hermano de IHS: misma estructura (núcleo, datos, símbolos, interfaz) con prefijo iel:
 ;;; ===========================================================================
 (vl-load-com)
-(setq *iel-ver* "0.3.0")
+(setq *iel-ver* "0.4.0")
 (setq *iel-acad* (vlax-get-acad-object))
 (defun iel:doc () (vla-get-activedocument *iel-acad*))
 (defun iel:space () (vla-get-block (vla-get-activelayout (iel:doc))))
@@ -88,7 +88,7 @@
 (defun iel:start (vars)
   (setq *iel-oldvars* (mapcar '(lambda (v) (cons v (getvar v))) (cons "CMDECHO" vars)))
   (setvar "CMDECHO" 0)
-  (setq *iel-paso* nil)
+  (setq *iel-paso* nil *iel-anot-listo* nil)
   (vla-startundomark (iel:doc))
   (setq *iel-olderr* *error*)
   (setq *error* iel:error)
@@ -118,6 +118,8 @@
     (append
       (list '(0 . "TEXT") (cons 8 lay) (cons 10 pt) (cons 40 h) (cons 1 str) (cons 50 ang) '(7 . "IEL_TXT"))
       (if (equal jj '((72 . 0) (73 . 0))) '() (append jj (list (cons 11 pt))))))
+  ;; textos del plano anotativos (ver 60_anot.lsp); los cuadros no
+  (if (and iel:anot-capa-p (iel:anot-capa-p lay)) (vl-catch-all-apply 'iel:anot-texto (list (entlast))))
   (entlast))
 (defun iel:ln (p1 p2 lay)
   (entmake (list '(0 . "LINE") (cons 8 lay) (cons 10 (iel:3d p1)) (cons 11 (iel:3d p2))))
@@ -179,6 +181,7 @@
   (foreach a '("IEL" "IEL_ETQ" "IEL_TAB") (if (not (tblsearch "APPID" a)) (regapp a)))
   (if (not (iel:cfg "INIT" nil))
     (progn (iel:escala-vars) (iel:setcfg "INIT" T)))
+  (if (/= (iel:cfg "RESPVER" 1) *iel-resp-ver*) (vl-catch-all-apply 'iel:respaldo-actualizar nil))
   T)
 (defun iel:escala-vars ()
   (setvar "LTSCALE" (iel:fe))

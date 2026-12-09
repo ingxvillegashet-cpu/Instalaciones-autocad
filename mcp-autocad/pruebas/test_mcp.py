@@ -257,3 +257,8 @@ def test_herramientas_canalizacion_publicadas():
     nombres = {t.name for t in asyncio.run(servidor.app.list_tools())}
     assert {"iel_canalizacion", "iel_canalizaciones_info", "iel_modificar_canalizacion", "iel_borrar_entidades",
             "iel_tablero_ref", "iel_centrar_bloques"} <= nombres
+
+
+def test_canalizacion_diametro_auto():
+    f = servidor._f_iel_canalizacion([[0, 0], [1, 0]], diametro="auto", cables="2-12, 1-12d")
+    assert '("diametro" . "AUTO")' in f and '("cables" . "2-12, 1-12d")' in f

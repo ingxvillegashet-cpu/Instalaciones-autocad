@@ -62,15 +62,15 @@
   (start_dialog)
   (unload_dialog id)
   ok)
-(defun c:IELCONFIG (/ h0)
+(defun c:IELCONFIG (/ h0 fs0)
   (iel:start '())
-  (setq h0 (list (iel:cfg "TXH" 2.0) (iel:esc) (iel:cfg "UNI" "m")))
+  (setq h0 (list (iel:cfg "TXH" 2.0) (iel:esc) (iel:cfg "UNI" "m")) fs0 (iel:fsimb))
   (if (iel:dlg-cfg)
     (progn
       (iel:escala-vars)
       ;; si cambió la altura de texto o la escala, las etiquetas de circuito se ajustan solas
       (if (not (equal h0 (list (iel:cfg "TXH" 2.0) (iel:esc) (iel:cfg "UNI" "m"))))
-        (princ (strcat "\n" (itoa (iel:etq-todas)) " etiqueta(s) de circuito ajustadas a " (rtos (iel:cfg "TXH" 2.0) 2 2) " mm.")))
+        (princ (strcat "\n" (iel:cambio-escala fs0))))
       (princ (strcat "\nConfiguración guardada en el dibujo. Escala 1:" (itoa (fix (iel:esc)))
                      ", sistema " (iel:cfg "SISTEMA" "1F-3H") " " (iel:num (iel:cfg "VFF" 220.0)) "/"
                      (iel:num (iel:cfg "VFN" 127.0)) " V."))))
@@ -138,6 +138,7 @@
     ("Cambiar &datos de salidas" "IELDATOS") ("Actualizar &etiquetas de circuito" "IELETQ")
     ("Res&umen por tablero y circuito" "IELRESUMEN") ("--")
     ("Cuadro de &simbología" "IELSIMBOLOGIA") ("Punto base de apagadores al &centro" "IELCENTRAR")
+    ("Textos a&notativos..." "IELANOTATIVO")
     ("--") ("Ayuda" "IELAYUDA")))
 (defun iel:menu-llenar (pm l / r sm)
   (setq r 0)
@@ -197,7 +198,7 @@
 (defun c:IELAYUDA ()
   (textscr)
   (foreach l
-    '("IEL v0.3 - Instalaciones eléctricas en baja tensión"
+    '("IEL v0.4 - Instalaciones eléctricas en baja tensión"
       ""
       " IELCONFIG      Escala, unidades, altura de texto, sistema y tensiones, datos del proyecto."
       " IELCAPAS       Crea las capas IE- y los estilos de texto."
@@ -213,6 +214,7 @@
       " IELETQ         Vuelve a escribir las etiquetas de circuito (TB.15) de todo el dibujo."
       " IELRESUMEN     Salidas y W por tablero y circuito; guarda <dibujo>_circuitos.csv."
       " IELSIMBOLOGIA  Cuadro SÍMBOLO / CANTIDAD / DESCRIPCIÓN de alumbrado, contactos o fuerza."
+      " IELANOTATIVO   Textos anotativos (escala IEL 1:xx en cada ventana): convertir, agregar escala o desactivar."
       " IELCENTRAR     Punto base de apagadores, control de ventilador y fotocelda al centro del círculo."
       "")
     (princ (strcat "\n" l)))

@@ -8,7 +8,7 @@
 ;;; ===========================================================================
 
 ;;; Bloques de respaldo. Geometría en metros a escala 1:75 (como los bloques de Xavier).
-;;; Primitivas: (L x1 y1 x2 y2) (C x y r) (A x y r a1 a2) (P cerrado ((x y)...)) (T x y h txt)
+;;; Primitivas: (L x1 y1 x2 y2) (C x y r) (A x y r a1 a2) (P cerrado ((x y)...)) (T x y h txt) (D x y r) punto relleno
 ;;; Atributos:  (TAG valor x y h)
 (setq *iel-respaldo*
   (list
@@ -16,10 +16,15 @@
    (list "IEL_F_GFCI"   '((C 0 0 0.09) (L -0.09 0.03 0.09 0.03) (L -0.09 -0.03 0.09 -0.03) (T 0.2 0 0.06 "GFCI")) nil)
    (list "IEL_F_C220"   '((C 0 0 0.11) (C 0 0 0.07) (L -0.11 0.03 0.11 0.03) (L -0.11 -0.03 0.11 -0.03)) nil)
    (list "IEL_F_PERS"   '((C 0 0 0.09) (L -0.09 0 0.09 0) (T 0 0.15 0.06 "P")) nil)
-   (list "IEL_F_APAG1"  '((C 0 0 0.06) (L 0.06 0 0.3 0.12)) '(("ZONA" "" 0.32 0.1 0.08)))
-   (list "IEL_F_APAG3"  '((C 0 0 0.06) (L 0.06 0 0.3 0.12) (L 0.3 0.12 0.36 0.06)) '(("ZONA" "" 0.38 0.1 0.08)))
-   (list "IEL_F_APAG4"  '((C 0 0 0.06) (L 0.06 0 0.3 0.12) (L 0.3 0.12 0.36 0.06) (L 0.25 0.1 0.31 0.04)) '(("ZONA" "" 0.38 0.1 0.08)))
-   (list "IEL_F_CVENT"  '((C 0 0 0.06) (L 0.06 0 0.3 0.12) (T 0.2 -0.08 0.06 "V")) '(("ZONA" "" 0.32 0.1 0.08)))
+   (list "IEL_F_APAG1"  '((C 0 0 0.125) (L -0.0625 -0.1083 0.0625 0.1083) (D 0.0442 -0.0442 0.022) (D -0.0442 0.0442 0.022))
+         '(("ZONA" "" 0.16 0.02 0.1)))
+   (list "IEL_F_APAG3"  '((C 0 0 0.125) (L 0 0 -0.1083 0.0625) (L 0 0 0.1083 0.0625) (L 0 0 0 -0.125)
+                          (D 0 0.0625 0.022) (D 0.0541 -0.0312 0.022) (D -0.0541 -0.0312 0.022))
+         '(("ZONA" "" 0.16 0.02 0.1)))
+   (list "IEL_F_APAG4"  '((C 0 0 0.1462) (L 0 0.1462 0 -0.1462) (L -0.1462 0 0.1462 0)
+                          (D -0.0602 0.0602 0.024) (D 0.0602 0.0602 0.024) (D -0.0602 -0.0602 0.024) (D 0.0602 -0.0602 0.024))
+         '(("ZONA" "" 0.18 0.02 0.1)))
+   (list "IEL_F_CVENT"  '((C 0 0 0.125) (T 0 0 0.1 "CV")) '(("ZONA" "" 0.16 0.02 0.1)))
    (list "IEL_F_FOTOC"  '((C 0 0 0.09) (L -0.06 -0.06 0.06 0.06) (L 0.03 0.08 0.1 0.15) (L 0.08 0.03 0.15 0.1)) nil)
    (list "IEL_F_LUM"    '((C 0 0 0.12) (L -0.085 -0.085 0.085 0.085) (L -0.085 0.085 0.085 -0.085))
          '(("NOMBRE" "" 0.16 0.12 0.08) ("ZONA" "" 0.16 -0.02 0.08) ("CTO" "" 0.16 -0.16 0.08)))
@@ -43,6 +48,11 @@
      (entmake (append (list '(0 . "LWPOLYLINE") '(100 . "AcDbEntity") '(8 . "0") '(100 . "AcDbPolyline")
                             (cons 90 (length (nth 2 g))) (cons 70 (if (nth 1 g) 1 0)) '(43 . 0.0))
                       (mapcar '(lambda (p) (list 10 (float (car p)) (float (cadr p)))) (nth 2 g)))))
+    ((= k 'D)
+     (entmake (list '(0 . "LWPOLYLINE") '(100 . "AcDbEntity") '(8 . "0") '(100 . "AcDbPolyline")
+                    '(90 . 2) '(70 . 1) (cons 43 (float (nth 3 g)))
+                    (list 10 (- (nth 1 g) (/ (nth 3 g) 2.0)) (float (nth 2 g))) '(42 . 1.0)
+                    (list 10 (+ (nth 1 g) (/ (nth 3 g) 2.0)) (float (nth 2 g))) '(42 . 1.0))))
     ((= k 'T)
      (entmake (list '(0 . "TEXT") '(8 . "0") (cons 10 (iel:p (nth 1 g) (nth 2 g))) (cons 40 (float (nth 3 g)))
                     (cons 1 (nth 4 g)) '(7 . "IEL_TXT") '(72 . 1) '(73 . 2) (cons 11 (iel:p (nth 1 g) (nth 2 g))))))))
@@ -56,6 +66,18 @@
   (foreach a atts (iel:blk-att a))
   (entmake '((0 . "ENDBLK")))
   name)
+;; versión de los bloques de respaldo: al subirla se redefinen en los dibujos los de *iel-resp-cambiados*
+;; (v2: apagadores como en los planos de Xavier, círculo con línea inclinada y dos puntos)
+(setq *iel-resp-ver* 2)
+(setq *iel-resp-cambiados* '("IEL_F_APAG1" "IEL_F_APAG3" "IEL_F_APAG4" "IEL_F_CVENT"))
+(defun iel:respaldo-actualizar (/ s n)
+  (setq n 0)
+  (foreach nm *iel-resp-cambiados*
+    (if (and (tblsearch "BLOCK" nm) (setq s (assoc nm *iel-respaldo*)))
+      (progn (iel:mkblock nm (cadr s) (caddr s)) (setq n (1+ n)))))
+  (iel:setcfg "RESPVER" *iel-resp-ver*)
+  (if (> n 0) (vl-catch-all-apply 'vla-regen (list (iel:doc) acAllViewports)))
+  n)
 (defun iel:respaldo (name / s)
   (cond ((tblsearch "BLOCK" name) name)
         ((setq s (assoc name *iel-respaldo*)) (iel:mkblock name (cadr s) (caddr s)))))

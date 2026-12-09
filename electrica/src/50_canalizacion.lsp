@@ -15,6 +15,39 @@
 (setq *iel-radios-tubo* '((16 . 102) (21 . 127) (27 . 152) (35 . 203) (41 . 254) (53 . 305)))
 (setq *iel-diam-tubo* (mapcar 'car *iel-radios-tubo*))
 
+;;; Llenado (NOM-001-SEDE-2012, Cap. 10): Tabla 1 (53 % un conductor, 31 % dos, 40 % tres o más),
+;;; Tabla 4 (área interior del tubo conduit metálico pared delgada, mm²) y Tabla 5 (THW / THW-LS, mm²).
+;;; Desnudo: Tabla 8. Calibres AWG.
+(setq *iel-area-tubo* '((16 . 196) (21 . 343) (27 . 556) (35 . 968) (41 . 1314) (53 . 2165)))
+(setq *iel-area-cond* '((14 . 8.968) (12 . 11.68) (10 . 15.68) (8 . 28.19) (6 . 46.84) (4 . 62.77)))
+(setq *iel-area-desn* '((14 . 2.08) (12 . 3.31) (10 . 5.26) (8 . 10.9) (6 . 17.3) (4 . 27.2)))
+;; «2-12, 1-12d + 3-10» -> ((n calibre desnudo) ...) y los que no se entienden: (lista no-entendidos)
+(defun iel:cables-lista (s / r malos tok p n rest cal)
+  (foreach tok (iel:str2lst (vl-string-translate "+;" ",," (if s s "")) ",")
+    (setq tok (strcase (vl-string-subst "" " " (iel:trim tok))))
+    (if (/= tok "")
+      (progn
+        (setq p (cond ((vl-string-search "-" tok)) ((vl-string-search "#" tok)) ((vl-string-search "X" tok))))
+        (if p (setq n (atoi (substr tok 1 p)) rest (substr tok (+ p 2))) (setq n 1 rest tok))
+        (setq cal (atoi rest))
+        (if (and (> n 0) (assoc cal *iel-area-cond*))
+          (setq r (cons (list n cal (and (wcmatch rest "*D*") T)) r))
+          (setq malos (cons tok malos))))))
+  (list (reverse r) (reverse malos)))
+;; (área-mm² número-de-conductores) de una lista de cables
+(defun iel:cables-area (l / a n)
+  (setq a 0.0 n 0)
+  (foreach c l
+    (setq n (+ n (car c))
+          a (+ a (* (car c) (cdr (assoc (cadr c) (if (caddr c) *iel-area-desn* *iel-area-cond*)))))))
+  (list a n))
+(defun iel:llenado-max (n) (cond ((= n 1) 0.53) ((= n 2) 0.31) (T 0.40)))
+;; diámetro mínimo para área a con n conductores, o nil si no cabe ni en el mayor
+(defun iel:diam-min (a n / r)
+  (foreach t1 *iel-area-tubo*
+    (if (and (not r) (<= a (* (iel:llenado-max n) (cdr t1)))) (setq r (car t1))))
+  r)
+
 (defun iel:canal-capa (tipo) (iel:capa-k (if (= tipo "PISO") "CANP" "CANL")))
 (defun iel:ang-norm (a)
   (while (> a pi) (setq a (- a (* 2 pi))))

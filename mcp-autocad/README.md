@@ -1,4 +1,4 @@
-# MCP para AutoCAD (v0.2.1)
+# MCP para AutoCAD (v0.2.2)
 
 Servidor MCP para que Claude dibuje y calcule en el AutoCAD 2027 de XAVIER: **instalaciones con IHS**
 (hidráulica, sanitaria, pluvial y gas, API `../ihs/src/80_api.lsp`) y **eléctricas con IEL** (desde la 0.2.0,

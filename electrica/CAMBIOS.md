@@ -1,5 +1,10 @@
 # IEL – Registro de versiones
 
+## v0.4.0 – 9 dic 2026
+- **Apagadores como en tus planos**: los símbolos de respaldo (los que se usan si el bloque no está en el dibujo ni en la biblioteca) ahora son círculo con línea inclinada y dos puntos (sencillo), tres líneas y tres puntos (3 vías), cruz y cuatro puntos (4 vías) y círculo con «CV» (control de ventilador). Los que ya estaban puestos se redefinen solos al abrir el dibujo.
+- **Textos anotativos** (IELANOTATIVO, activado por omisión): las etiquetas de circuito, los letreros de tablero y las etiquetas de canalización se crean con la escala «IEL 1:xx» y en cada ventana toman el tamaño de su escala. Convertir lo ya dibujado, agregar una escala de detalle o desactivar. Los símbolos y sus atributos (ZONA, CTO) no pueden ser anotativos: al cambiar la escala se reescalan solos.
+- **Varios circuitos en un tubo con diámetro por llenado**: con los cables («2-12, 1-12d, 2-10») el diámetro sale solo por la NOM-001-SEDE-2012 Cap. 10 (Tabla 1: 53 / 31 / 40 %; Tabla 4: tubo pared delgada; Tabla 5: THW-LS). Si se da un diámetro que no alcanza, avisa. La lectura de canalizaciones trae el % de llenado.
+
 ## v0.3.0 – 9 dic 2026
 **Canalizaciones** (API 1.1, `src/50_canalizacion.lsp`): la tubería conduit se dibuja como polilínea con datos IEL (tipo LOSA o PISO, diámetro 16 a 53 mm, circuitos, cables). En cada quiebre pone la curva con el radio de la NOM-001-SEDE-2012, Cap. 10, Tabla 2 (columna «otras curvas»: 16→102, 21→127, 27→152, 35→203, 41→254, 53→305 mm), o dibuja cada tramo curvo (ARCO, con bulge). Etiqueta ligada con circuitos, cables y diámetro sobre el tramo más largo. Capas nuevas IE-CANLZ-LOSA (continua), IE-CANLZ-PISO (discontinua) e IE-CANLZ-TEXT.
 - API: `iel:api-canal`, `iel:api-canales` (leer), `iel:api-mod-canal` (cambiar sin redibujar, conserva el handle), `iel:api-borrar-ent` (borrar por handles o por capas en una ventana, también lo que no es IEL; opción de solo contar), `iel:api-tablero-ref`, `iel:api-centrar`.
