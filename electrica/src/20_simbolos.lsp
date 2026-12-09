@@ -13,10 +13,10 @@
 ;;; Atributos:  (TAG valor x y h)
 (setq *iel-respaldo*
   (list
-   (list "IEL_F_CONT"   '((C 0 0 0.09) (L -0.09 0.03 0.09 0.03) (L -0.09 -0.03 0.09 -0.03)) nil)
-   (list "IEL_F_GFCI"   '((C 0 0 0.09) (L -0.09 0.03 0.09 0.03) (L -0.09 -0.03 0.09 -0.03) (T 0.2 0 0.06 "GFCI")) nil)
-   (list "IEL_F_C220"   '((C 0 0 0.11) (C 0 0 0.07) (L -0.11 0.03 0.11 0.03) (L -0.11 -0.03 0.11 -0.03)) nil)
-   (list "IEL_F_PERS"   '((C 0 0 0.09) (L -0.09 0 0.09 0) (T 0 0.15 0.06 "P")) nil)
+   (list "IEL_F_CONT"   '((C 0 0 0.1875) (L -0.1875 0.06249 0.1875 0.06249) (L -0.1875 -0.06249 0.1875 -0.06249)) nil)
+   (list "IEL_F_GFCI"   '((C 0 0 0.1875) (L -0.1875 0.06249 0.1875 0.06249) (L -0.1875 -0.06249 0.1875 -0.06249) (T 0.4166 0 0.125 "GFCI")) nil)
+   (list "IEL_F_C220"   '((C 0 0 0.1876) (C 0 0 0.1194) (L -0.1876 0.05115 0.1876 0.05115) (L -0.1876 -0.05115 0.1876 -0.05115)) nil)
+   (list "IEL_F_PERS"   '((C 0 0 0.1875) (L -0.1875 0 0.1875 0) (T 0 0.3125 0.125 "P")) nil)
    ;; v3: apagadores y luminarias del mismo tamaño (círculo r 0.1875 = 5 mm de diámetro en el plano)
    (list "IEL_F_APAG1"  '((C 0 0 0.1875) (L -0.094 -0.162 0.094 0.162) (D 0.068 -0.068 0.04) (D -0.068 0.068 0.04))
          '(("ZONA" "" 0.24 0.03 0.15)))
@@ -33,13 +33,13 @@
          '(("NOMBRE" "" 0.24 0.17 0.12) ("ZONA" "" 0.24 -0.03 0.15) ("CTO" "" 0.24 -0.23 0.15)))
    (list "IEL_F_MINISPLIT" '((P T ((-0.3 -0.2) (0.3 -0.2) (0.3 0.2) (-0.3 0.2))) (C 0.1 0 0.15)
                              (L -0.006 -0.106 0.206 0.106) (L -0.006 0.106 0.206 -0.106) (T -0.17 0 0.1 "MS")) nil)
-   (list "IEL_F_SUBE"   '((C 0 0 0.08) (D 0 0 0.03) (L 0.057 0.057 0.25 0.25) (W 0.25 0.25 0.33 0.33 0.07)) nil)
-   (list "IEL_F_BAJA"   '((C 0 0 0.08) (D 0 0 0.03) (L 0.33 0.33 0.137 0.137) (W 0.137 0.137 0.057 0.057 0.07)) nil)
-   (list "IEL_F_EQUIPO" '((P T ((-0.12 -0.12) (0.12 -0.12) (0.12 0.12) (-0.12 0.12))) (T 0 0 0.1 "E")) nil)
-   (list "IEL_F_VYD"    '((C 0 0 0.1) (L -0.1 0 0.1 0) (T 0 0.05 0.06 "D")) nil)
-   (list "IEL_F_CAJA"   '((P T ((-0.06 -0.06) (0.06 -0.06) (0.06 0.06) (-0.06 0.06))) (C 0 0 0.03)) nil)
-   (list "IEL_F_ISEG"   '((P T ((-0.08 -0.1) (0.08 -0.1) (0.08 0.1) (-0.08 0.1))) (L -0.08 -0.1 0.08 0.1)) nil)
-   (list "IEL_F_VARILLA" '((L 0 0 0.3 0) (L 0.3 -0.08 0.3 0.08) (L 0.34 -0.05 0.34 0.05) (L 0.38 -0.02 0.38 0.02)) nil)
+   (list "IEL_F_SUBE"   '((C 0 0 0.12) (D 0 0 0.045) (L 0.0855 0.0855 0.375 0.375) (W 0.375 0.375 0.495 0.495 0.105)) nil)
+   (list "IEL_F_BAJA"   '((C 0 0 0.12) (D 0 0 0.045) (L 0.495 0.495 0.2055 0.2055) (W 0.2055 0.2055 0.0855 0.0855 0.105)) nil)
+   (list "IEL_F_EQUIPO" '((P T ((-0.1875 -0.1875) (0.1875 -0.1875) (0.1875 0.1875) (-0.1875 0.1875))) (T 0 0 0.1562 "E")) nil)
+   (list "IEL_F_VYD"    '((C 0 0 0.1875) (L -0.1875 0 0.1875 0) (T 0 0.09375 0.1125 "D")) nil)
+   (list "IEL_F_CAJA"   '((P T ((-0.09 -0.09) (0.09 -0.09) (0.09 0.09) (-0.09 0.09))) (C 0 0 0.045)) nil)
+   (list "IEL_F_ISEG"   '((P T ((-0.12 -0.15) (0.12 -0.15) (0.12 0.15) (-0.12 0.15))) (L -0.12 -0.15 0.12 0.15)) nil)
+   (list "IEL_F_VARILLA" '((L 0 0 0.45 0) (L 0.45 -0.12 0.45 0.12) (L 0.51 -0.075 0.51 0.075) (L 0.57 -0.03 0.57 0.03)) nil)
    (list "IEL_F_TABLERO" '((P T ((-0.25 0) (0.25 0) (0.25 0.15) (-0.25 0.15))) (L -0.25 0 0.25 0.15)) nil)))
 
 (defun iel:p (x y) (list (float x) (float y) 0.0))
@@ -80,8 +80,11 @@
   name)
 ;; versión de los bloques de respaldo: al subirla se redefinen en los dibujos los de *iel-resp-cambiados*
 ;; (v2: apagadores como en los planos de Xavier, círculo con línea inclinada y dos puntos)
-(setq *iel-resp-ver* 3)
-(setq *iel-resp-cambiados* '("IEL_F_APAG1" "IEL_F_APAG3" "IEL_F_APAG4" "IEL_F_CVENT" "IEL_F_FOTOC" "IEL_F_LUM"))
+(setq *iel-resp-ver* 4)
+;; v4: contactos, fuerza, voz y datos, cajas, tierras y subidas al mismo tamaño que luminarias y apagadores
+(setq *iel-resp-cambiados* '("IEL_F_APAG1" "IEL_F_APAG3" "IEL_F_APAG4" "IEL_F_CVENT" "IEL_F_FOTOC" "IEL_F_LUM"
+                             "IEL_F_CONT" "IEL_F_GFCI" "IEL_F_C220" "IEL_F_PERS" "IEL_F_EQUIPO" "IEL_F_VYD"
+                             "IEL_F_CAJA" "IEL_F_ISEG" "IEL_F_VARILLA" "IEL_F_SUBE" "IEL_F_BAJA"))
 ;; v3 además: los respaldo van todos a escala 1 (= iel:fsimb), sin el factor del bloque del catálogo
 (defun iel:respaldo-actualizar (/ s n ss i e o f l)
   (setq n 0)

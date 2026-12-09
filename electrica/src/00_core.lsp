@@ -5,7 +5,7 @@
 ;;;  Hermano de IHS: misma estructura (núcleo, datos, símbolos, interfaz) con prefijo iel:
 ;;; ===========================================================================
 (vl-load-com)
-(setq *iel-ver* "0.5.1")
+(setq *iel-ver* "0.5.2")
 (setq *iel-acad* (vlax-get-acad-object))
 (defun iel:doc () (vla-get-activedocument *iel-acad*))
 (defun iel:space () (vla-get-block (vla-get-activelayout (iel:doc))))

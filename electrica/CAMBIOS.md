@@ -1,5 +1,8 @@
 # IEL – Registro de versiones
 
+## v0.5.2 – 9 dic 2026
+- Contactos, GFCI, 220 V, persianas, equipos, voz y datos, cajas, interruptor de seguridad, varilla y subidas/bajadas al mismo tamaño que luminarias y apagadores (círculo de 5 mm en el plano). Los ya dibujados cambian solos al abrir el dibujo.
+
 ## v0.5.1 – 9 dic 2026
 - Símbolos de respaldo (luminarias, apagadores, control de ventilador, fotocelda) todos del mismo tamaño: círculo de 5 mm de diámetro en el plano, con puntos más grandes en los apagadores. Antes cada luminaria tomaba el factor de su bloque del catálogo (AFRODITA salía 3 veces más grande que el downlight). Los ya dibujados se ajustan solos al abrir el dibujo (con sus atributos en su lugar).
 - Cambiar el factor de tamaño de símbolos en IELCONFIG también reescala lo ya dibujado.
