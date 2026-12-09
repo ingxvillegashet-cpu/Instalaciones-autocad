@@ -126,7 +126,7 @@ Guárdalos en `%APPDATA%\IHS_Instalaciones`, que no se borra al reinstalar, o en
 
 - Las capas IHS se crean en **True Color (RGB)** para que salgan en color con monochrome.ctb. **IHSCOLORES** cambia las capas que ya existen (RGB o color índice).
 - Si cambias la escala en IHSCONFIG, IHS ofrece ajustar los textos y símbolos ya dibujados.
-- **Anotativos (en prueba):** actívalos en IHSCONFIG o con **IHSANOTATIVO**. En cada ventana del layout elige la escala «IHS 1:xx» que corresponde. Para un detalle a otra escala usa IHSANOTATIVO › Escala y selecciona lo que se ve en el detalle. Para que algo no salga a una escala (por ejemplo, que a 1:100 solo se vea lo general) usa IHSANOTATIVO › **Quitar escala**. Al activar anotativos IHS pone ANNOALLVISIBLE en 0 para que cada ventana muestre solo lo de su escala. Pruébalo primero en una copia del dibujo.
+- **Anotativos (en prueba):** actívalos en IHSCONFIG o con **IHSANOTATIVO**. En cada ventana del layout elige la escala «IHS 1:xx» que corresponde. Para un detalle a otra escala usa IHSANOTATIVO › Escala y selecciona lo que se ve en el detalle. Para que algo no salga a una escala (por ejemplo, que a 1:100 solo se vea lo general) usa IHSANOTATIVO › **Quitar escala**. Al activar anotativos IHS pone ANNOALLVISIBLE en 0 para que cada ventana muestre solo lo de su escala. Si cambiaste la escala y algunos textos o símbolos se quedaron chicos o grandes (montantes, bombas, coladeras), usa IHSANOTATIVO › **Ajustar**. Pruébalo primero en una copia del dibujo.
 
 ## 5. Archivos de notas personalizadas
 

@@ -2,6 +2,14 @@
 
 El número de versión aparece al cargar la aplicación ("IHS v2.2.0 cargado") y en el menú principal (comando IHS).
 
+## v2.2.5 – 8 dic 2026
+
+**Cambio de escala con anotativos activados** (API 1.10; motor sin cambios)
+
+- Con anotativos activados, al cambiar la escala en IHSCONFIG los textos y símbolos que **no** son anotativos (montantes B.A.P./B.A.N., bombas, salidas a mueble, coladeras y lo dibujado antes de activar anotativos) ya cambian de tamaño. Antes se quedaban a la escala vieja y ni IHSANOTATIVO › Escala ni › Convertir los movían.
+- **IHSANOTATIVO › Ajustar:** para dibujos donde ya quedaron chicos o grandes. Propone la escala a la que quedaron (la más repetida en los símbolos) y los lleva a la escala actual. Registros no se tocan (van a tamaño real).
+- API: cambiar `ESC` con `ihs:api-config` también ajusta los no anotativos.
+
 ## v2.2.4 – 9 dic 2026
 
 **Cambiar pendiente, diámetro o material de una tubería desde el MCP** (solo la API, API 1.9; motor sin cambios)
