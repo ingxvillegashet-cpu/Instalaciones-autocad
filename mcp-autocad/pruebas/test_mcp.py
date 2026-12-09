@@ -227,3 +227,33 @@ def test_iel_lote_y_validaciones(monkeypatch):
     assert servidor.iel_datos(["2A1"])["ok"] is False
     assert servidor.iel_mover("2A1", punto=[0, 0], dx=1)["ok"] is False
     assert servidor.iel_info(p1=[0, 0])["ok"] is False
+
+
+def test_formas_canalizacion():
+    f = servidor._f_iel_canalizacion([[0, 0], [2, 0], [2, 3]], "PISO", 21, ["TA.3", "TA.5"], "2-12, 1-12d")
+    assert f.startswith('(iel:api-canal ((0.0 0.0) (2.0 0.0) (2.0 3.0)) (("tipo" . "PISO") ("diametro" . 21) '
+                        '("circuitos" "TA.3" "TA.5") ("cables" . "2-12, 1-12d") ("curvas" . "RADIO")')
+    assert '("etiqueta" . "T")' in f
+    f = servidor._f_iel_canalizacion([[0, 0], [1, 1]], curvas="ARCO", bulge=0.3, etiqueta=False)
+    assert '("bulge" . 0.3)' in f and '("etiqueta" . "NO")' in f
+    f = servidor._f_iel_modificar_canalizacion("2B1", puntos=[[0, 0], [5, 0]], diametro=27)
+    assert f == '(iel:api-mod-canal "2B1" (("diametro" . 27) ("puntos" (0.0 0.0) (5.0 0.0))))'
+    assert servidor._f_iel_tablero_ref("TA", [1, 2]) == '(iel:api-tablero-ref "TA" (1.0 2.0) ())'
+
+
+def test_validaciones_canalizacion_y_borrado(monkeypatch):
+    capturado = {}
+    monkeypatch.setattr(servidor, "_ejecutar", lambda f, *a: capturado.setdefault("f", f) and {"ok": True})
+    assert servidor.iel_canalizacion([[0, 0]])["ok"] is False
+    assert servidor.iel_borrar_entidades()["ok"] is False
+    assert servidor.iel_borrar_entidades(capas="IE-CANLZ-NORMAL")["ok"] is False
+    assert servidor.iel_modificar_canalizacion("2B1", puntos=[[0, 0], [1, 0]], dx=1)["ok"] is False
+    servidor.iel_borrar_entidades(capas=["IE-CANLZ-NORMAL", "IE-*-TEXT"], p1=[0, 0], p2=[10, 10], contar=True)
+    assert capturado["f"] == ('(iel:api-borrar-ent (("capas" . "IE-CANLZ-NORMAL,IE-*-TEXT") ("p1" 0.0 0.0) '
+                              '("p2" 10.0 10.0) ("modo" . "DENTRO") ("contar" . "T")))')
+
+
+def test_herramientas_canalizacion_publicadas():
+    nombres = {t.name for t in asyncio.run(servidor.app.list_tools())}
+    assert {"iel_canalizacion", "iel_canalizaciones_info", "iel_modificar_canalizacion", "iel_borrar_entidades",
+            "iel_tablero_ref", "iel_centrar_bloques"} <= nombres

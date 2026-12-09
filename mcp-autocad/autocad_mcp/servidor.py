@@ -37,6 +37,10 @@ ELÉCTRICA (programa IEL, herramientas iel_*):
 - Zona de apagado: la luminaria lleva la misma clave que su apagador (iel_apagador con luminarias=handles).
 - En planos hechos a mano usa iel_reconocer con una ventana de las plantas; revisa con iel_info e iel_resumen.
 - Para acomodar símbolos usa iel_mover; no los borres y vuelvas a poner. Varias piezas: iel_lote.
+- Tubería: iel_canalizacion (LOSA continua / PISO discontinua, diámetro, circuitos, curvas con radio NOM).
+  Para cambiarla lee iel_canalizaciones_info y usa iel_modificar_canalizacion; no la borres y redibujes.
+- Limpieza de lo que no es IEL: iel_borrar_entidades, primero con contar=True.
+- El mismo tablero en otra planta: iel_tablero_ref (no lo dupliques con iel_tablero).
 """
 
 app = _Servidor("autocad", instructions=INSTRUCCIONES)
@@ -467,8 +471,48 @@ def _f_iel_mover(handle: str, punto=None, dx=None, dy=None, angulo=None) -> str:
     return forma("iel:api-mover", str(handle), o)
 
 
+def _iel_canal_opts(tipo=None, diametro=None, circuitos=None, cables=None, curvas=None, bulge=None,
+                    etiqueta=None, texto=None) -> dict:
+    if isinstance(circuitos, (list, tuple)):
+        circuitos = [str(c) for c in circuitos]
+    elif circuitos is not None:
+        circuitos = str(circuitos)
+    if isinstance(bulge, (list, tuple)):
+        bulge = [float(b) for b in bulge]
+    elif bulge is not None:
+        bulge = float(bulge)
+    return opciones(tipo=tipo, diametro=None if diametro is None else int(diametro), circuitos=circuitos,
+                    cables=cables, curvas=curvas, bulge=bulge,
+                    etiqueta=None if etiqueta is None else ("T" if etiqueta else "NO"), texto=texto)
+
+
+def _f_iel_canalizacion(puntos: list[Punto], tipo="LOSA", diametro=None, circuitos=None, cables=None,
+                        curvas="RADIO", bulge=None, etiqueta=True, texto=None) -> str:
+    o = _iel_canal_opts(tipo, diametro, circuitos, cables, curvas, bulge, etiqueta, texto)
+    return forma("iel:api-canal", [_pt(p) for p in puntos], o)
+
+
+def _f_iel_modificar_canalizacion(handle: str, puntos=None, dx=None, dy=None, tipo=None, diametro=None,
+                                  circuitos=None, cables=None, curvas=None, bulge=None, etiqueta=None,
+                                  texto=None) -> str:
+    o = _iel_canal_opts(tipo, diametro, circuitos, cables, curvas, bulge, etiqueta, texto)
+    if puntos:
+        o["puntos"] = [_pt(p) for p in puntos]
+    if dx is not None:
+        o["dx"] = float(dx)
+    if dy is not None:
+        o["dy"] = float(dy)
+    return forma("iel:api-mod-canal", str(handle), o)
+
+
+def _f_iel_tablero_ref(clave: str, punto: Punto, angulo=None) -> str:
+    return forma("iel:api-tablero-ref", str(clave), _pt(punto), opciones(ang=angulo))
+
+
 _LOTE_IEL = {"tablero": _f_iel_tablero, "salida": _f_iel_salida, "luminaria": _f_iel_luminaria,
-             "apagador": _f_iel_apagador, "datos": _f_iel_datos, "mover": _f_iel_mover}
+             "apagador": _f_iel_apagador, "datos": _f_iel_datos, "mover": _f_iel_mover,
+             "canalizacion": _f_iel_canalizacion, "modificar_canalizacion": _f_iel_modificar_canalizacion,
+             "tablero_ref": _f_iel_tablero_ref}
 
 
 @app.tool()
@@ -615,10 +659,94 @@ def iel_simbologia(punto: Punto, plano: str = "Todo") -> dict:
 
 
 @app.tool()
+def iel_canalizacion(puntos: list[Punto], tipo: str = "LOSA", diametro: Optional[int] = None,
+                     circuitos: Optional[Any] = None, cables: Optional[str] = None, curvas: str = "RADIO",
+                     bulge: Optional[Any] = None, etiqueta: bool = True, texto: Optional[str] = None) -> dict:
+    """ELÉCTRICA. Dibuja una tubería conduit como polilínea con datos IEL y devuelve su handle.
+    puntos: [[x,y],...] (quiebres, en orden). tipo: "LOSA" (capa IE-CANLZ-LOSA, continua) o "PISO"
+    (IE-CANLZ-PISO, discontinua). diametro: 16, 21, 27, 35, 41 o 53 mm. circuitos: "TA.3, TA.5" o lista.
+    cables: texto libre ("2-12, 1-12d"). curvas: "RADIO" = curva en cada quiebre con el radio de la NOM-001-SEDE
+    Cap. 10 Tabla 2 para ese diámetro (16→102, 21→127, 27→152, 35→203, 41→254, 53→305 mm); "ARCO" = cada tramo
+    curvo con bulge (número o lista por tramo; 0.25 por omisión; signo + = curva a la derecha del avance); "NO" =
+    recta. etiqueta=True pone circuitos, cables y diámetro sobre el tramo más largo (texto = etiqueta propia)."""
+    if len(puntos) < 2:
+        return {"ok": False, "error": "Hacen falta al menos 2 puntos."}
+    return _ejecutar(_f_iel_canalizacion(puntos, tipo, diametro, circuitos, cables, curvas, bulge, etiqueta, texto))
+
+
+@app.tool()
+def iel_canalizaciones_info(handles: Optional[list[str]] = None, p1: Optional[Punto] = None,
+                            p2: Optional[Punto] = None, circuito: Optional[str] = None) -> dict:
+    """ELÉCTRICA, SOLO LECTURA. Canalizaciones IEL ya dibujadas: handle, tipo, diámetro, circuitos, cables, curvas,
+    longitud, puntos (de control, sin los arcos de las curvas: son los que acepta iel_modificar_canalizacion),
+    vértices [x,y,bulge] y etiqueta. Filtros: handles, ventana p1-p2 (algún vértice dentro), circuito (texto que
+    contenga, p. ej. "TA.3"). sin_datos_iel = líneas en capas IE-CANLZ* dibujadas a mano."""
+    if (p1 is None) != (p2 is None):
+        return {"ok": False, "error": "La ventana necesita p1 y p2."}
+    o = opciones(handles=list(handles) if handles else None, p1=_pt(p1) if p1 else None,
+                 p2=_pt(p2) if p2 else None, circuito=circuito)
+    return _ejecutar(forma("iel:api-canales", o), 120)
+
+
+@app.tool()
+def iel_modificar_canalizacion(handle: str, puntos: Optional[list[Punto]] = None, dx: Optional[float] = None,
+                               dy: Optional[float] = None, tipo: Optional[str] = None,
+                               diametro: Optional[int] = None, circuitos: Optional[Any] = None,
+                               cables: Optional[str] = None, curvas: Optional[str] = None,
+                               bulge: Optional[Any] = None, etiqueta: Optional[bool] = None,
+                               texto: Optional[str] = None) -> dict:
+    """ELÉCTRICA. Cambia una canalización sin borrarla (conserva handle y datos): puntos nuevos (de control) o
+    dx/dy para trasladarla, y cualquiera de tipo, diametro, circuitos, cables, curvas, bulge, etiqueta, texto.
+    Rehace las curvas y la etiqueta. Un texto vacío ("") quita cables o texto propio."""
+    if puntos is not None and (dx is not None or dy is not None):
+        return {"ok": False, "error": "Use puntos o dx/dy, no los dos."}
+    if puntos is not None and len(puntos) < 2:
+        return {"ok": False, "error": "Hacen falta al menos 2 puntos."}
+    return _ejecutar(_f_iel_modificar_canalizacion(handle, puntos, dx, dy, tipo, diametro, circuitos, cables,
+                                                   curvas, bulge, etiqueta, texto))
+
+
+@app.tool()
+def iel_borrar_entidades(handles: Optional[list[str]] = None, capas: Optional[Any] = None,
+                         p1: Optional[Punto] = None, p2: Optional[Punto] = None, modo: str = "DENTRO",
+                         tipos: Optional[str] = None, contar: bool = False) -> dict:
+    """ELÉCTRICA, LIMPIEZA. Borra entidades cualesquiera del modelo (también las que no son IEL: tuberías y textos
+    dibujados a mano). Por handles, o por capas ("IE-CANLZ-NORMAL,IE-*-TEXT" o lista, con comodines) dentro de la
+    ventana p1-p2 (obligatoria con capas). modo: "DENTRO" (completa dentro) o "CRUCE" (basta que la toque).
+    tipos: filtro DXF opcional ("LWPOLYLINE,LINE,TEXT,MTEXT"). contar=True solo cuenta, no borra: úsalo primero.
+    Con un símbolo IEL se borra también su etiqueta ligada. Se deshace con un solo U."""
+    if not handles and not capas:
+        return {"ok": False, "error": "Indique handles, o capas con la ventana p1 p2."}
+    if capas and not handles and (p1 is None or p2 is None):
+        return {"ok": False, "error": "Con capas hace falta la ventana p1 y p2."}
+    if isinstance(capas, (list, tuple)):
+        capas = ",".join(str(c) for c in capas)
+    o = opciones(handles=list(handles) if handles else None, capas=capas, p1=_pt(p1) if p1 else None,
+                 p2=_pt(p2) if p2 else None, modo=modo, tipos=tipos, contar="T" if contar else None)
+    return _ejecutar(forma("iel:api-borrar-ent", o), 120)
+
+
+@app.tool()
+def iel_tablero_ref(clave: str, punto: Punto, angulo: Optional[float] = None) -> dict:
+    """ELÉCTRICA. Pone el tablero ya existente (TA...) como referencia gráfica en otra planta (p. ej. la de fuerza):
+    mismo bloque y letrero, sin duplicar sus datos. No cuenta otra vez en resumen ni simbología."""
+    return _ejecutar(_f_iel_tablero_ref(clave, punto, angulo))
+
+
+@app.tool()
+def iel_centrar_bloques(bloques: Optional[list[str]] = None) -> dict:
+    """ELÉCTRICA. Pasa el punto base de bloques al centro de su círculo más grande sin mover lo que ya está
+    dibujado (corrige cada inserción). Sin bloques: apagadores (sencillo, 3 y 4 vías), control de ventilador y
+    fotocelda que haya en el dibujo. Los bloques dinámicos no se tocan (se avisa)."""
+    return _ejecutar(forma("iel:api-centrar", opciones(bloques=list(bloques) if bloques else None)), 120)
+
+
+@app.tool()
 def iel_lote(operaciones: list[dict[str, Any]]) -> dict:
     """ELÉCTRICA. Varias piezas en un solo paso de deshacer. Cada operación:
-    {"operacion": "tablero"|"salida"|"luminaria"|"apagador"|"datos"|"mover", ...los mismos parámetros que
-    iel_tablero, iel_salida, iel_luminaria, iel_apagador, iel_datos o iel_mover}. Si una falla, las demás siguen.
+    {"operacion": "tablero"|"salida"|"luminaria"|"apagador"|"datos"|"mover"|"canalizacion"|
+    "modificar_canalizacion"|"tablero_ref", ...los mismos parámetros que la herramienta iel_ de ese nombre}.
+    Si una falla, las demás siguen.
     Ojo: un apagador en el mismo lote no puede usar los handles de luminarias creadas en ese lote; póngalas antes
     o ligue la zona dando a las luminarias la misma zona."""
     formas = []
@@ -627,7 +755,8 @@ def iel_lote(operaciones: list[dict[str, Any]]) -> dict:
         f = _LOTE_IEL.get(str(op.pop("operacion", "") or "").lower())
         if not f:
             return {"ok": False, "error": f"Operación {i + 1}: falta \"operacion\" (tablero, salida, luminaria, "
-                                          "apagador, datos o mover)."}
+                                          "apagador, datos, mover, canalizacion, modificar_canalizacion "
+                                          "o tablero_ref)."}
         try:
             formas.append(f(**op))
         except TypeError as e:

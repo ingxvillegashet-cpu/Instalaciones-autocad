@@ -86,8 +86,9 @@
            (if (< (setq r (distance pc (car x))) dmin) (setq dmin r best x)))
          (cond
            ((not best) (setq d nil))
-           ;; el mismo tablero dibujado otra vez (diagrama, detalle): no se duplica
-           ((member (setq nom (cadr best)) (mapcar 'car (iel:tableros))) (setq d nil))
+           ;; el mismo tablero dibujado otra vez (otra planta, diagrama): referencia, no se duplica
+           ((member (setq nom (cadr best)) (mapcar 'car (iel:tableros)))
+            (setq d (list (cons "TIPO" "TABREF") (cons "BLK" n) (cons "NOMBRE" nom))))
            (T (setq d (append d (list (cons "NOMBRE" nom) (cons "SIS" (iel:cfg "SISTEMA" "1F-3H"))))))))
         ((nth 4 (iel:cat (nth 2 (iel:tipo tp))))
          ;; contacto / equipo: la etiqueta de circuito más cercana
@@ -141,7 +142,7 @@
 (defun iel:desc-salida (d / tp)
   (setq tp (iel:dat-v d "TIPO" ""))
   (cond ((= tp "LUM") (strcat "Luminaria " (iel:dat-v d "NOMBRE" (iel:dat-v d "BLK" ""))))
-        ((and (= tp "EQUIPO") (iel:dat-v d "DESC" nil)))
+        ((and (= tp "EQUIPO") (iel:dat-v d "DESC" nil)) (iel:dat-v d "DESC" ""))
         ((iel:tipo tp) (nth 1 (iel:tipo tp)))
         (T tp)))
 (defun iel:num-cto (s) (if (wcmatch s "#*") (atoi s) 9999))
@@ -213,7 +214,7 @@
 
 ;; cuadro de simbología del plano pl ("Alumbrado" "Contactos" "Fuerza" o nil = todo) con esquina superior
 ;; izquierda en p (WCS); con p nil lo pide. Devuelve el número de renglones, o nil si no hay símbolos.
-(defun iel:simbologia (pl p / cats k filas key x fe rh lay x0 y e)
+(defun iel:simbologia (pl p / cats k filas key x fe rh lay x0 y e ref)
   (setq cats (cond ((= pl "Alumbrado") '("LUM" "APA" "CAJ" "TAB"))
                    ((= pl "Contactos") '("CON" "VYD" "CAJ" "TAB"))
                    ((= pl "Fuerza") '("FZA" "TAB" "TIE"))
@@ -224,12 +225,17 @@
     (if (= (iel:dat-v x "TIPO" "") "TABLERO") (setq k "TAB"))
     (if (member k cats)
       (progn
-        (setq key (if (= k "LUM") (strcat "LUM:" (iel:dat-v x "BLK" "")) (iel:dat-v x "TIPO" "")))
-        (if (setq e (assoc key filas))
-          (setq filas (subst (append (reverse (cdr (reverse e))) (list (1+ (last e)))) e filas))
-          (setq filas (cons (list key k (iel:desc-salida x) (iel:blk-nombre (car s))
-                                  (abs (cdr (assoc 41 (entget (car s))))) 1)
-                            filas))))))
+        ;; la referencia de un tablero (TABREF) se dibuja pero no se cuenta otra vez
+        (setq key (cond ((= k "LUM") (strcat "LUM:" (iel:dat-v x "BLK" ""))) ((= (iel:dat-v x "TIPO" "") "TABREF") "TABLERO") (T (iel:dat-v x "TIPO" ""))))
+        (setq ref (= (iel:dat-v x "TIPO" "") "TABREF"))
+        (cond
+          ((and ref (assoc key filas)))
+          ((setq e (assoc key filas))
+           (setq filas (subst (append (reverse (cdr (reverse e))) (list (1+ (last e)))) e filas)))
+          (T
+           (setq filas (cons (list key k (if ref (nth 1 (iel:tipo "TABLERO")) (iel:desc-salida x)) (iel:blk-nombre (car s))
+                                   (abs (cdr (assoc 41 (entget (car s))))) (if ref 0 1))
+                             filas)))))))
   (setq filas (vl-sort filas '(lambda (a b) (if (= (cadr a) (cadr b)) (< (caddr a) (caddr b))
                                               (< (iel:pos (cadr a) cats) (iel:pos (cadr b) cats))))))
   (if filas
