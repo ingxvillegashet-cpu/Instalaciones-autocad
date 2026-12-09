@@ -1,5 +1,8 @@
 # IEL – Registro de versiones
 
+## v0.6.1 – 9 dic 2026
+- Las escalas «IEL 1:1» a «IEL 1:1000» se escriben directo en la lista de escalas del dibujo (sin el comando SCALELISTEDIT, que se atoraba desde el MCP y no las creaba). `iel_anotativo` dice cuántas escalas IEL hay.
+
 ## v0.6.0 – 9 dic 2026
 - `iel:api-insertar-archivo` (API 1.3): inserta un DXF o DWG en un punto, lo explota (cada objeto conserva su capa) y borra el bloque temporal. Para cuadros de cargas, unifilares y detalles armados con scripts. En el MCP: `autocad_insertar_archivo`.
 - **Todas las escalas de anotación** como en IHS: al abrir o dibujar se crean de una vez «IEL 1:1» a «IEL 1:1000» (1, 2, 5, 10, 15, 20, 25, 30, 40, 50, 75, 100, 125, 150, 200, 250, 300, 400, 500, 750, 1000) para escogerlas en cada ventana del layout. IELCONFIG ofrece de 1:5 a 1:1000.

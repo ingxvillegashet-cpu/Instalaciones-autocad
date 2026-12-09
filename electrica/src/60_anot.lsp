@@ -19,27 +19,39 @@
         (setq r T))))
   r)
 ;; escala de anotación «IEL 1:esc»: 1 mm de papel = esc × unidades por mm. Devuelve el nombre o nil.
-(defun iel:escala-crear (esc / nm)
-  (setq nm (iel:esc-nombre esc))
+;; Se escribe directo en el diccionario ACAD_SCALELIST (objeto SCALE), sin comandos: funciona igual
+;; desde IELAPI, desde un cuadro de diálogo o en un layout. Si eso falla, se intenta con -SCALELISTEDIT.
+(defun iel:escala-dic ()
+  (cdr (assoc -1 (dictsearch (namedobjdict) "ACAD_SCALELIST"))))
+(defun iel:escala-crear-dic (nm du / d e k i)
+  (if (setq d (iel:escala-dic))
+    (progn
+      (setq i 0)
+      (while (dictsearch d (setq k (strcat "IEL" (itoa i)))) (setq i (1+ i)))
+      (setq e (entmakex (list '(0 . "SCALE") '(100 . "AcDbScale") '(70 . 0)
+                              (cons 300 nm) '(140 . 1.0) (cons 141 du) '(290 . 0))))
+      (if e (dictadd d k e)))))
+(defun iel:escala-crear (esc / nm du)
+  (setq nm (iel:esc-nombre esc) du (* esc (iel:u) 0.001))
   (if (not (iel:escala-existe nm))
+    (vl-catch-all-apply 'iel:escala-crear-dic (list nm du)))
+  (if (and (not (iel:escala-existe nm)) (= (getvar "CMDACTIVE") 0))
     (progn
       (vl-catch-all-apply 'vl-cmdf
-        (list "_.-SCALELISTEDIT" "_A" nm (strcat "1:" (rtos (* esc (iel:u) 0.001) 2 6)) "_E"))
+        (list "_.-SCALELISTEDIT" "_A" nm (strcat "1:" (rtos du 2 6)) "_E"))
       (iel:cmd-fin)))
   (if (iel:escala-existe nm) nm))
 
 ;; todas las escalas de anotación «IEL 1:xx» (como IHS): se crean de una vez las que falten
 (setq *iel-escalas-anot* '(1 2 5 10 15 20 25 30 40 50 75 100 125 150 200 250 300 400 500 750 1000))
-(defun iel:escalas-crear-todas (/ l n)
-  (foreach x *iel-escalas-anot*
-    (if (not (iel:escala-existe (iel:esc-nombre x)))
-      (setq l (append l (list "_A" (iel:esc-nombre x) (strcat "1:" (rtos (* x (iel:u) 0.001) 2 6)))))))
-  (if l
-    (progn
-      (vl-catch-all-apply 'vl-cmdf (append (list "_.-SCALELISTEDIT") l (list "_E")))
-      (iel:cmd-fin)))
+(defun iel:escalas-crear-todas (/ n)
   (setq n 0)
-  (foreach x *iel-escalas-anot* (if (iel:escala-existe (iel:esc-nombre x)) (setq n (1+ n))))
+  (foreach x *iel-escalas-anot*
+    (if (or (iel:escala-existe (iel:esc-nombre x))
+            (and (not (vl-catch-all-error-p
+                        (vl-catch-all-apply 'iel:escala-crear-dic (list (iel:esc-nombre x) (* x (iel:u) 0.001)))))
+                 (iel:escala-existe (iel:esc-nombre x))))
+      (setq n (1+ n))))
   n)
 
 (defun iel:es-anot (e / r)

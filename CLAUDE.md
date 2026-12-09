@@ -6,7 +6,7 @@ trabajen sobre el mismo código.
 | Carpeta | Qué hay |
 |---|---|
 | `ihs/` | IHS v2.2.0: hidrosanitaria, pluvial y gas (AutoLISP) + motor Instalaciones NTC (Python). Incluye la API sin diálogos `src/80_api.lsp` (ver `ihs/api/LEEME_API.md`). |
-| `electrica/` | IEL v0.6.0: instalaciones eléctricas en baja tensión (AutoLISP/DCL): salidas, luminarias, apagadores, tableros, canalizaciones, reconocimiento de planos, resumen y simbología. Incluye la API sin diálogos `src/80_api.lsp` (comando IELAPI). Ver `electrica/LEEME.md`. |
+| `electrica/` | IEL v0.6.1: instalaciones eléctricas en baja tensión (AutoLISP/DCL): salidas, luminarias, apagadores, tableros, canalizaciones, reconocimiento de planos, resumen y simbología. Incluye la API sin diálogos `src/80_api.lsp` (comando IELAPI). Ver `electrica/LEEME.md`. |
 | `mcp-autocad/` | Servidor MCP v0.2.4 para que Claude controle AutoCAD 2027: instalaciones con IHS (`ihs_*`) y eléctricas con IEL (`iel_*`) (ver `mcp-autocad/README.md`). |
 | `estructural/` | Plantilla estructural GV2B (DXF para guardar como .dwt) y el script que la genera. |
 

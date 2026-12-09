@@ -6,7 +6,7 @@ cd /d "%~dp0"
 set "B=%APPDATA%\Autodesk\ApplicationPlugins\IEL.bundle"
 set "C=%B%\Contents"
 echo.
-echo  === IEL Electricas v0.6.0: instalacion ===
+echo  === IEL Electricas v0.6.1: instalacion ===
 echo.
 echo  Cierre AutoCAD antes de continuar.
 pause
