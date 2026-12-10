@@ -457,9 +457,10 @@ def construir(d):
         if n is None or n["tipo"] == "mueble":
             rep["sin"].append(f"Fuente {info[1]} sin tubería de {K.SISTEMAS[sis]['nombre']} a menos de {radio} m")
             n = pr.agregar_nodo(sis, niv, X, Yy)
-        for q in pr.d["nodos"]:
-            if q["sis"] == sis and q["tipo"] == "fuente" and q is not n:
-                q["tipo"] = "paso"
+        if sis not in ("san", "pluv"):      # agua y gas: una sola fuente; el drenaje admite varias descargas
+            for q in pr.d["nodos"]:
+                if q["sis"] == sis and q["tipo"] == "fuente" and q is not n:
+                    q["tipo"] = "paso"
         n.update({"tipo": "fuente", "fuente": info[0], "p0": info[2], "h": info[3], "ref": f.get("ref")})
         if f.get("p0") not in (None, ""):
             n["p0"] = float(f["p0"])
@@ -523,8 +524,11 @@ def construir(d):
         niv, X, Yy, sis = a["nivel"], float(a["x"]), Y(a["y"]), a.get("sis") or None
         if a["acc"] not in K.ACCESORIOS:
             continue
-        if a["acc"] == "registro":
-            sis = sis or "san"
+        if a["acc"] == "registro" and not sis:
+            # registro sin sistema: el del albañal (sanitario o pluvial) que pase más cerca
+            cand = [(tc[0], s_) for s_ in ("san", "pluv")
+                    if (tc := tramo_cercano(s_, niv, X, Yy, radio)) is not None]
+            sis = min(cand)[1] if cand else "san"
         n = punto_en_red(sis, niv, X, Yy, ret=(a["acc"] == "bomba_rec"))
         if n is None:
             rep["sin"].append(f"{K.ACCESORIOS[a['acc']]['nombre']} lejos de la tubería")

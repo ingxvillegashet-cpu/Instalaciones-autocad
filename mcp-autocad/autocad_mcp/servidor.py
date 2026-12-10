@@ -162,7 +162,7 @@ def ihs_catalogo() -> dict:
 def ihs_info(sistema: str = "", puntos: bool = False) -> dict:
     """Lo que ya hay de IHS en el espacio modelo: tuberías (handle, sistema, Ø, largo, extremos), salidas a mueble,
     símbolos y registros. sistema filtra tuberías ("AF"...); puntos=True agrega los vértices.
-    Las coladeras pluviales (IHS_COLPL) traen area_m2: el área que capta guardada (null = sin capturar; el cálculo
+    Las coladeras pluviales (IHS_COLPL) y rejillas (IHS_REJILLA) traen area_m2: el área que capta guardada (null = sin capturar; el cálculo
     toma 50 m2)."""
     return _ejecutar(forma("ihs:api-info", opciones(sistema=sistema or None, puntos=puntos or None)), 60)
 
@@ -204,7 +204,7 @@ def ihs_simbolo(nombre: str, punto: Punto, angulo: Optional[float] = None,
                 vertical: Optional[bool] = None) -> dict:
     """Inserta un símbolo IHS (como IHSSIMB): válvulas, toma domiciliaria (IHS_TOMA, atributo PRES), medidor,
     bombas (hp, nbombas, arreglo 1 paralelo/2 serie, reserva, hsucc m), montantes (montante: SAF-1, BAN-1...),
-    coladera pluvial IHS_COLPL (area m2), válvulas en vertical (vertical). Nombres en ihs_catalogo."""
+    coladera pluvial IHS_COLPL o rejilla IHS_REJILLA (area m2), válvulas en vertical (vertical). Nombres en ihs_catalogo."""
     return _ejecutar(_f_simbolo(nombre, punto, angulo, atributos, hp, nbombas, arreglo, reserva, hsucc,
                                 montante, area, vertical))
 
@@ -297,7 +297,7 @@ def autocad_leer_polilineas(capas: str = "*", p1: Optional[Punto] = None, p2: Op
 def ihs_modificar_simbolo(handle: str, area: Optional[float] = None,
                           atributos: Optional[dict[str, str]] = None) -> dict:
     """Cambia un símbolo IHS ya insertado sin borrarlo (conserva handle, punto y conexiones).
-    area: m2 que capta una coladera pluvial IHS_COLPL (entra al cálculo pluvial). atributos: {"TAG": "valor"}
+    area: m2 que capta una coladera pluvial IHS_COLPL o una rejilla IHS_REJILLA (entra al cálculo pluvial). atributos: {"TAG": "valor"}
     de cualquier símbolo. Devuelve los atributos y, en coladeras, el área anterior y la nueva."""
     if area is None and not atributos:
         return {"ok": False, "error": "Indique area o atributos."}
@@ -341,7 +341,7 @@ def ihs_modificar_registro(handle: str, nt: Optional[float] = None, na: Optional
 def ihs_areas_tributarias(capa: str = "IP-AREA-TRIB", aplicar: bool = False,
                           intensidad: Optional[float] = None, c: Optional[float] = None) -> dict:
     """Áreas tributarias de las coladeras pluviales: una polilínea cerrada por coladera en la capa (IP-AREA-TRIB),
-    con la IHS_COLPL dentro (por su punto de inserción). Dice qué coladeras hay en cada polígono y su área, y
+    con la IHS_COLPL o IHS_REJILLA dentro (por su punto de inserción). Dice qué coladeras hay en cada polígono y su área, y
     avisa de polígonos sin coladera o con varias (no se asignan: dividirlos) y de coladeras fuera de todo polígono
     o en dos. aplicar=False solo informa (revisar primero); aplicar=True guarda el área en cada coladera.
     intensidad (mm/h) y c (0.95 por omisión): agrega q_lps = c·I·A/3600 por coladera."""
@@ -416,8 +416,10 @@ def ihs_calcular(memoria: bool = True, corregir_ids: bool = False, actualizar_bo
     """Calcula con el motor Instalaciones NTC (como IHSCALCULAR, sin preguntas): aplica diámetros,
     marca lo que no cumple, escoge bomba/calentador y genera la memoria Word y el .hidro junto al DWG.
     corregir_ids: pone en el ID de la salida lo que dice el plano. actualizar_bombas: sube la potencia del símbolo
-    a la requerida. tabla_registros: punto donde insertar la tabla de registros sanitarios.
-    POR ZONA (como "Seleccionar"): el motor solo toma UNA fuente por sistema; si hay dos bombas o tomas, calcula
+    a la requerida. tabla_registros: punto donde insertar la tabla de registros (sanitarios y pluviales).
+    Drenaje (sanitario y pluvial): calcula todas las descargas en una corrida, cada una con la red que le llega;
+    las rejillas IHS_REJILLA captan con su área como las coladeras, y los registros entran al albañal que pase.
+    POR ZONA (como "Seleccionar"): en agua y gas el motor solo toma UNA fuente por sistema; si hay dos bombas o tomas, calcula
     cada red por separado con seleccion = handles de todo lo de esa red (tuberías, salidas, fuente, medidores,
     montantes, calentadores) y zona = nombre para la memoria. uso (Vivienda/Comercio/Oficinas/Otro), cantidad,
     dotacion y cisterna: datos de la zona (si no se dan, se usan los guardados)."""
