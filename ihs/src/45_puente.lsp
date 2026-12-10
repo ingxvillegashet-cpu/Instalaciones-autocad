@@ -18,7 +18,7 @@
     ("IHS_BOMBA" F "hidro" "af") ("IHS_TOMA" F "toma" "af") ("IHS_VARED" F "descarga" "")
     ("IHS_CARCAMO" F "carcamo" "san") ("IHS_POZOABS" F "descarga" "pluv") ("IHS_DESPLU" F "descarga" "pluv") ("IHS_TANQUE" F "tanque" "gas")
     ("IHS_CILINDRO" F "tanque" "gas") ("IHS_MEDGAS" F "medidor" "gas") ("IHS_BOMBACI" F "bomba" "pci")
-    ("IHS_CALENT" M "cal_d" "") ("IHS_COL" M "col" "") ("IHS_COLPL" M "col_pl" "") ("IHS_GABCI" M "hidr" "")
+    ("IHS_CALENT" M "cal_d" "") ("IHS_COL" M "col" "") ("IHS_COLPL" M "col_pl" "") ("IHS_REJILLA" M "col_pl" "") ("IHS_GABCI" M "hidr" "")
     ("IHS_VCOMP" A "v_comp" "") ("IHS_VESF" A "v_esf" "") ("IHS_VCHK" A "v_check" "")
     ("IHS_VGLOB" A "v_globo" "") ("IHS_VRP" A "v_red" "") ("IHS_MED" A "medidor" "af")
     ("IHS_FILTRO" A "filtro" "") ("IHS_MEDGASN" A "llave_g" "gas") ("IHS_VGAS" A "llave_g" "gas") ("IHS_POZO" A "registro" "san")
@@ -28,7 +28,8 @@
 
 (defun ihs:pz-simb (n)
   (cond ((assoc n *ihs-pz-simb*))
-        ((wcmatch n "IHS_REG#*") (list n 'A "registro" "san"))))
+        ;; registro sin sistema: el motor lo pone en el albañal (sanitario o pluvial) que pase por él
+        ((wcmatch n "IHS_REG#*") (list n 'A "registro" ""))))
 
 ;;; ---------------------------------------------------------------------------
 ;;;  Utilerías JSON / texto
@@ -292,7 +293,7 @@
                (setq ent (ihs:subst-nth 0 ent (ihs:jobj (append at (list (cons "tipo" (caddr blk))
                                                                      (cons "eq" (cond ((cdr (assoc "TIPO" (ihs:getatts e)))) (""))))
                                                                  (if (setq x (ihs:bom-val (ihs:bom-get e) "SEL" nil)) (list (cons "sel" x)))
-                                                                 ;; coladera pluvial: área que capta (m2)
+                                                                 ;; coladera pluvial o rejilla: área que capta (m2)
                                                                  (if (setq x (ihs:area-get e))
                                                                    (list (cons "props" (strcat "@" (ihs:jobj (list (cons "area" x))))))))))))
               ((= (cadr blk) 'F)
@@ -997,7 +998,9 @@ Consumo diario del dibujo: " (nth 1 l) " L/día."))))
                          rows)))
       (princ (strcat "\nRegistros calculados: " (itoa n) "."))
       (if (setq p (if *ihs-api* (ihs:api-tabla-pt) (ihs:pedir-tabla)))
-        (ihs:tabla p "REGISTROS SANITARIOS (CÁLCULO)"
+        (ihs:tabla p (cond ((vl-every '(lambda (r) (= (nth 1 r) "pluv")) regs) "REGISTROS PLUVIALES (CÁLCULO)")
+                           ((vl-some '(lambda (r) (= (nth 1 r) "pluv")) regs) "REGISTROS SANITARIOS Y PLUVIALES (CÁLCULO)")
+                           ("REGISTROS SANITARIOS (CÁLCULO)"))
                    '(("REG." 14 "MC") ("NIVEL" 30 "ML") ("MEDIDA (cm)" 24 "MC") ("PROF. (m)" 18 "MC")
                      ("LLEGA A" 26 "MC") ("DIST. (m)" 16 "MC"))
                    (reverse rows)))))

@@ -407,7 +407,7 @@ La capa " lay " estaba bloqueada y no dejaba poner los datos del símbolo: se de
               (setq atts (cons (cons (car a) v) atts)))))
         (ihs:attr-legible (setq e (ihs:insertar n (ihs:w p) ang (ihs:fe) (ihs:simb-capa n) atts)))
         ;; coladera pluvial: área que capta, para el cálculo
-        (if (= n "IHS_COLPL") (ihs:area-put e (ihs:pedir-area)))
+        (if (member n *ihs-captan*) (ihs:area-put e (ihs:pedir-area)))
         ;; válvula: ¿va en vertical? (IHSREAL la dibuja vista desde arriba)
         (if (member n *ihs-real-valv*) (ihs:vvert-put e (ihs:pedir-vvert))))))
   (ihs:end))
@@ -656,16 +656,19 @@ La capa " lay " estaba bloqueada y no dejaba poner los datos del símbolo: se de
   (if (> a 0) (ihs:setcfg "AREACP" a))
   a)
 
-;;; IHSAREA - área de azotea que capta cada coladera pluvial (para el cálculo pluvial)
+;;; Símbolos pluviales que captan lluvia: llevan área tributaria (xdata IHS_AREA) y entran al cálculo
+(setq *ihs-captan* '("IHS_COLPL" "IHS_REJILLA"))
+
+;;; IHSAREA - área que capta cada coladera pluvial o rejilla (para el cálculo pluvial)
 (defun c:IHSAREA (/ ss i e l a)
   (ihs:start '())
-  (princ "\nSeleccione coladeras pluviales (C.P.): ")
+  (princ "\nSeleccione coladeras pluviales (C.P.) o rejillas: ")
   (if (setq ss (ssget '((0 . "INSERT"))))
     (progn
       (setq i 0)
       (repeat (sslength ss)
         (setq e (ssname ss i) i (1+ i))
-        (if (= (ihs:blk-ihs e) "IHS_COLPL") (setq l (cons e l))))
+        (if (member (ihs:blk-ihs e) *ihs-captan*) (setq l (cons e l))))
       (if l
         (progn
           (if (= (length l) 1)
@@ -674,7 +677,7 @@ La capa " lay " estaba bloqueada y no dejaba poner los datos del símbolo: se de
           (setq a (ihs:pedir-area))
           (foreach e l (ihs:area-put e a))
           (princ (strcat "\n" (itoa (length l)) " coladera(s) con " (rtos a 2 2) " m2 cada una.")))
-        (princ "\nNo seleccionó coladeras pluviales (C.P.)."))))
+        (princ "\nNo seleccionó coladeras pluviales (C.P.) ni rejillas."))))
   (ihs:end))
 
 (defun ihs:eq-put (e s)

@@ -6,7 +6,7 @@
 ;;;  Comando principal: IHS
 ;;; ===========================================================================
 (vl-load-com)
-(setq *ihs-ver* "2.2.6")
+(setq *ihs-ver* "2.2.7")
 (setq *ihs-acad* (vlax-get-acad-object))
 (defun ihs:doc () (vla-get-activedocument *ihs-acad*))
 (defun ihs:space () (vla-get-block (vla-get-activelayout (ihs:doc))))
@@ -4144,7 +4144,7 @@ La capa " lay " estaba bloqueada y no dejaba poner los datos del símbolo: se de
               (setq atts (cons (cons (car a) v) atts)))))
         (ihs:attr-legible (setq e (ihs:insertar n (ihs:w p) ang (ihs:fe) (ihs:simb-capa n) atts)))
         ;; coladera pluvial: área que capta, para el cálculo
-        (if (= n "IHS_COLPL") (ihs:area-put e (ihs:pedir-area)))
+        (if (member n *ihs-captan*) (ihs:area-put e (ihs:pedir-area)))
         ;; válvula: ¿va en vertical? (IHSREAL la dibuja vista desde arriba)
         (if (member n *ihs-real-valv*) (ihs:vvert-put e (ihs:pedir-vvert))))))
   (ihs:end))
@@ -4393,16 +4393,19 @@ La capa " lay " estaba bloqueada y no dejaba poner los datos del símbolo: se de
   (if (> a 0) (ihs:setcfg "AREACP" a))
   a)
 
-;;; IHSAREA - área de azotea que capta cada coladera pluvial (para el cálculo pluvial)
+;;; Símbolos pluviales que captan lluvia: llevan área tributaria (xdata IHS_AREA) y entran al cálculo
+(setq *ihs-captan* '("IHS_COLPL" "IHS_REJILLA"))
+
+;;; IHSAREA - área que capta cada coladera pluvial o rejilla (para el cálculo pluvial)
 (defun c:IHSAREA (/ ss i e l a)
   (ihs:start '())
-  (princ "\nSeleccione coladeras pluviales (C.P.): ")
+  (princ "\nSeleccione coladeras pluviales (C.P.) o rejillas: ")
   (if (setq ss (ssget '((0 . "INSERT"))))
     (progn
       (setq i 0)
       (repeat (sslength ss)
         (setq e (ssname ss i) i (1+ i))
-        (if (= (ihs:blk-ihs e) "IHS_COLPL") (setq l (cons e l))))
+        (if (member (ihs:blk-ihs e) *ihs-captan*) (setq l (cons e l))))
       (if l
         (progn
           (if (= (length l) 1)
@@ -4411,7 +4414,7 @@ La capa " lay " estaba bloqueada y no dejaba poner los datos del símbolo: se de
           (setq a (ihs:pedir-area))
           (foreach e l (ihs:area-put e a))
           (princ (strcat "\n" (itoa (length l)) " coladera(s) con " (rtos a 2 2) " m2 cada una.")))
-        (princ "\nNo seleccionó coladeras pluviales (C.P.)."))))
+        (princ "\nNo seleccionó coladeras pluviales (C.P.) ni rejillas."))))
   (ihs:end))
 
 (defun ihs:eq-put (e s)
@@ -5054,7 +5057,7 @@ La capa " lay " estaba bloqueada y no dejaba poner los datos del símbolo: se de
     ("IHS_BOMBA" F "hidro" "af") ("IHS_TOMA" F "toma" "af") ("IHS_VARED" F "descarga" "")
     ("IHS_CARCAMO" F "carcamo" "san") ("IHS_POZOABS" F "descarga" "pluv") ("IHS_DESPLU" F "descarga" "pluv") ("IHS_TANQUE" F "tanque" "gas")
     ("IHS_CILINDRO" F "tanque" "gas") ("IHS_MEDGAS" F "medidor" "gas") ("IHS_BOMBACI" F "bomba" "pci")
-    ("IHS_CALENT" M "cal_d" "") ("IHS_COL" M "col" "") ("IHS_COLPL" M "col_pl" "") ("IHS_GABCI" M "hidr" "")
+    ("IHS_CALENT" M "cal_d" "") ("IHS_COL" M "col" "") ("IHS_COLPL" M "col_pl" "") ("IHS_REJILLA" M "col_pl" "") ("IHS_GABCI" M "hidr" "")
     ("IHS_VCOMP" A "v_comp" "") ("IHS_VESF" A "v_esf" "") ("IHS_VCHK" A "v_check" "")
     ("IHS_VGLOB" A "v_globo" "") ("IHS_VRP" A "v_red" "") ("IHS_MED" A "medidor" "af")
     ("IHS_FILTRO" A "filtro" "") ("IHS_MEDGASN" A "llave_g" "gas") ("IHS_VGAS" A "llave_g" "gas") ("IHS_POZO" A "registro" "san")
@@ -5064,7 +5067,8 @@ La capa " lay " estaba bloqueada y no dejaba poner los datos del símbolo: se de
 
 (defun ihs:pz-simb (n)
   (cond ((assoc n *ihs-pz-simb*))
-        ((wcmatch n "IHS_REG#*") (list n 'A "registro" "san"))))
+        ;; registro sin sistema: el motor lo pone en el albañal (sanitario o pluvial) que pase por él
+        ((wcmatch n "IHS_REG#*") (list n 'A "registro" ""))))
 
 ;;; ---------------------------------------------------------------------------
 ;;;  Utilerías JSON / texto
@@ -5328,7 +5332,7 @@ La capa " lay " estaba bloqueada y no dejaba poner los datos del símbolo: se de
                (setq ent (ihs:subst-nth 0 ent (ihs:jobj (append at (list (cons "tipo" (caddr blk))
                                                                      (cons "eq" (cond ((cdr (assoc "TIPO" (ihs:getatts e)))) (""))))
                                                                  (if (setq x (ihs:bom-val (ihs:bom-get e) "SEL" nil)) (list (cons "sel" x)))
-                                                                 ;; coladera pluvial: área que capta (m2)
+                                                                 ;; coladera pluvial o rejilla: área que capta (m2)
                                                                  (if (setq x (ihs:area-get e))
                                                                    (list (cons "props" (strcat "@" (ihs:jobj (list (cons "area" x))))))))))))
               ((= (cadr blk) 'F)
@@ -6033,7 +6037,9 @@ Consumo diario del dibujo: " (nth 1 l) " L/día."))))
                          rows)))
       (princ (strcat "\nRegistros calculados: " (itoa n) "."))
       (if (setq p (if *ihs-api* (ihs:api-tabla-pt) (ihs:pedir-tabla)))
-        (ihs:tabla p "REGISTROS SANITARIOS (CÁLCULO)"
+        (ihs:tabla p (cond ((vl-every '(lambda (r) (= (nth 1 r) "pluv")) regs) "REGISTROS PLUVIALES (CÁLCULO)")
+                           ((vl-some '(lambda (r) (= (nth 1 r) "pluv")) regs) "REGISTROS SANITARIOS Y PLUVIALES (CÁLCULO)")
+                           ("REGISTROS SANITARIOS (CÁLCULO)"))
                    '(("REG." 14 "MC") ("NIVEL" 30 "ML") ("MEDIDA (cm)" 24 "MC") ("PROF. (m)" 18 "MC")
                      ("LLEGA A" 26 "MC") ("DIST. (m)" 16 "MC"))
                    (reverse rows)))))
@@ -8591,7 +8597,7 @@ Consumo diario del dibujo: " (nth 1 l) " L/día."))))
 ;;;  Nada de este archivo usa el modelador 3D (sin sólidos, regiones ni superficies).
 ;;; ===========================================================================
 
-(setq *ihs-api-ver* "1.10")
+(setq *ihs-api-ver* "1.11")
 (setq *ihs-api* nil)
 (setq *ihs-api-opts* nil)
 (setq *ihs-api-avisos* nil)
@@ -8992,7 +8998,7 @@ Consumo diario del dibujo: " (nth 1 l) " L/día."))))
         (setq atts (cons (cons (car a) v) atts)))))
   (setq e (ihs:insertar n p ang (ihs:fe) (ihs:simb-capa n) atts))
   (ihs:attr-legible e)
-  (if (= n "IHS_COLPL")
+  (if (member n *ihs-captan*)
     (ihs:area-put e (ihs:api-num (ihs:api-get opts "area" nil) (ihs:cfg "AREACP" 50.0))))
   (if (member n *ihs-real-valv*)
     (ihs:vvert-put e (ihs:api-sino (ihs:api-get opts "vertical" nil))))
@@ -9695,7 +9701,7 @@ Consumo diario del dibujo: " (nth 1 l) " L/día."))))
 ;;; ---------------------------------------------------------------------------
 ;;;  MODIFICAR UN SÍMBOLO IHS YA INSERTADO (conserva handle, punto y conexiones)
 ;;;  (ihs:api-simb-mod handle opts)
-;;;   opts: area (m2, solo IHS_COLPL), atts (("TAG" . "valor") ...)
+;;;   opts: area (m2, solo IHS_COLPL o IHS_REJILLA), atts (("TAG" . "valor") ...)
 ;;; ---------------------------------------------------------------------------
 (defun ihs:api-simb-mod (h opts / e nm a ua ant)
   (setq e (ihs:api-ent h) nm (if (= (cdr (assoc 0 (entget e))) "INSERT") (ihs:blk-ihs e)))
@@ -9712,20 +9718,20 @@ Consumo diario del dibujo: " (nth 1 l) " L/día."))))
           (ihs:api-aviso (strcat nm " no tiene el atributo " (car x) "."))))
       (ihs:setatts e ua)))
   (if a
-    (cond ((/= nm "IHS_COLPL") (ihs:api-falla "«area» solo aplica a la coladera pluvial IHS_COLPL."))
+    (cond ((not (member nm *ihs-captan*)) (ihs:api-falla "«area» solo aplica a la coladera pluvial IHS_COLPL o a la rejilla IHS_REJILLA."))
           ((<= (setq a (ihs:api-num a 0.0)) 0.0) (ihs:api-falla "«area» debe ser mayor que cero (m2)."))
           (T (ihs:area-put e a))))
   (ihs:api-obj
     (append (list (cons "handle" (ihs:handle e)) (cons "nombre" nm)
                   (cons "atributos" (ihs:api-obj (ihs:getatts e))))
-            (if (= nm "IHS_COLPL")
+            (if (member nm *ihs-captan*)
               (list (cons "area_anterior_m2" (if ant (ihs:api-r ant)))
                     (cons "area_m2" (if (ihs:area-get e) (ihs:api-r (ihs:area-get e)))))))))
 
 ;;; ---------------------------------------------------------------------------
 ;;;  ÁREAS TRIBUTARIAS DE COLADERAS PLUVIALES
 ;;;  (ihs:api-areas-trib opts)
-;;;   Una polilínea cerrada por coladera en la capa «capa» (IP-AREA-TRIB), con la IHS_COLPL dentro
+;;;   Una polilínea cerrada por coladera en la capa «capa» (IP-AREA-TRIB), con la IHS_COLPL o IHS_REJILLA dentro
 ;;;   (por su punto de inserción). A cada coladera le toca el área del polígono que la contiene.
 ;;;   No se asigna si el polígono tiene 0 o varias coladeras, ni si la coladera cae en dos polígonos.
 ;;;   opts: capa ("IP-AREA-TRIB"), aplicar (T escribe las áreas; por omisión solo informa),
@@ -9744,9 +9750,9 @@ Consumo diario del dibujo: " (nth 1 l) " L/día."))))
   (if (setq ss (ssget "_X" '((0 . "INSERT") (410 . "Model"))))
     (repeat (setq i (sslength ss))
       (setq e (ssname ss (setq i (1- i))))
-      (if (= (ihs:blk-ihs e) "IHS_COLPL")
+      (if (member (ihs:blk-ihs e) *ihs-captan*)
         (setq cols (cons (list e (cdr (assoc 10 (entget e)))) cols)))))
-  (if (not cols) (ihs:api-falla "No hay coladeras pluviales IHS_COLPL en el dibujo."))
+  (if (not cols) (ihs:api-falla "No hay coladeras pluviales IHS_COLPL ni rejillas IHS_REJILLA en el dibujo."))
   ;; qué coladeras hay en cada polígono
   (setq pc (mapcar '(lambda (d) (cons d (vl-remove-if-not '(lambda (c) (ihs:api-dentro (cadr c) (nth 5 d))) cols)))
                    polis))
@@ -9834,7 +9840,7 @@ Consumo diario del dibujo: " (nth 1 l) " L/día."))))
          (setq sims (cons (ihs:api-obj (append (list (cons "handle" (ihs:handle e)) (cons "nombre" nm)
                                              (cons "pt" (ihs:api-ptj (cdr (assoc 10 ed))))
                                              (cons "atributos" (ihs:api-obj (ihs:getatts e))))
-                                       (if (= nm "IHS_COLPL")   ; área que capta (nil = sin capturar)
+                                       (if (member nm *ihs-captan*)   ; área que capta (nil = sin capturar)
                                          (list (cons "area_m2" (if (setq x (ihs:area-get e)) (ihs:api-r x)))))))
                           sims))))))
   (ihs:api-obj (list (cons "tuberias" tubs) (cons "salidas" sals) (cons "simbolos" sims) (cons "registros" regs)

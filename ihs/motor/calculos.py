@@ -1355,7 +1355,8 @@ def calc_carcamo(pr, res, n, ud):
 
 
 def calc_desague(pr, sis):
-    P = pr.P
+    """Drenaje sanitario o pluvial. Con varias descargas, cada una calcula la red que llega a ella y los
+    resultados se juntan (el pluvial suele salir por varios puntos: calle, estacionamiento, pozo)."""
     res = nuevo_resultado(sis)
     tramos_sis = [t for t in pr.d["tramos"] if t["sis"] == sis]
     if not tramos_sis:
@@ -1367,12 +1368,53 @@ def calc_desague(pr, sis):
         msg(res, "error", "Coloque la descarga (red municipal, cárcamo o pozo) para calcular.")
         res["resumen"] = "Falta la descarga."
         return res
-    if len(fuentes) > 1:
-        msg(res, "aviso", f"Hay {len(fuentes)} descargas; se calcula hacia {fuentes[0]['id']}.")
-    raiz = fuentes[0]["id"]
+    if len(fuentes) == 1:
+        return _calc_desague_red(pr, sis, fuentes[0]["id"])
+    unidad = "UD" if sis == "san" else "l/s"
+    partes, vistos = [], {}
+    for f in fuentes:
+        if f["id"] in vistos:
+            msg(res, "aviso", f"{_nombre_nodo(pr, f)} está en la misma red que {_nombre_nodo(pr, vistos[f['id']])}: "
+                              f"esa red se calcula hacia la primera y esta descarga se ignora.")
+            continue
+        r = _calc_desague_red(pr, sis, f["id"], sueltos=False)
+        for nid in r["nodos"]:
+            vistos.setdefault(nid, f)
+        partes.append((f, r))
+    res["redes"] = []
+    for f, r in partes:
+        nom = _nombre_nodo(pr, f)
+        res["tramos"].update(r["tramos"])
+        res["nodos"].update(r["nodos"])
+        res["mensajes"] += [(t, f"{nom}: {x}") for t, x in r["mensajes"]]
+        res["ok"] = res["ok"] and r["ok"]
+        for k in ("registros", "marcas", "ventilaciones"):
+            if r.get(k) is not None:
+                res.setdefault(k, [])
+                res[k] += r[k]
+        if r.get("carcamo") and not res.get("carcamo"):
+            res["carcamo"] = r["carcamo"]
+        res["redes"].append({"raiz": f["id"], "nombre": nom, "total": r.get("total", 0.0),
+                             "prof_llegada": r.get("prof_llegada", 0.0), "resumen": r.get("resumen", "")})
+    sueltos = [t["id"] for t in tramos_sis if not t.get("retorno")
+               and t["a"] not in res["nodos"] and t["b"] not in res["nodos"]]
+    if sueltos:
+        msg(res, "aviso", f"{len(sueltos)} tramo(s) no están conectados a ninguna descarga: {', '.join(sueltos[:8])}.")
+    res["raiz"] = partes[0][0]["id"]
+    res["prof_llegada"] = res["redes"][0]["prof_llegada"]
+    res["total"] = sum(x["total"] for x in res["redes"])
+    res["resumen"] = (f"{len(partes)} descargas, total {res['total']:.2f} {unidad}: " +
+                      " | ".join(f"{x['nombre']} {x['total']:.2f}" for x in res["redes"]))
+    return res
+
+
+def _calc_desague_red(pr, sis, raiz, sueltos=True):
+    """Red de drenaje que llega a la descarga «raiz» (árbol desde la descarga)."""
+    P = pr.P
+    res = nuevo_resultado(sis)
     res["raiz"] = raiz
     A = arbol(pr, sis, raiz)
-    _avisos_arbol(res, A)
+    _avisos_arbol(res, A if sueltos else dict(A, sueltos=[]))
     C, i_ll = float(P["lluvia_C"]), float(P["lluvia_i"])
     inifed = es_inifed(P)
     plantas = len({m["nivel"] for m in pr.d["muebles"] if "san" in K.MUEBLES[m["tipo"]]["sis"]}) or 1

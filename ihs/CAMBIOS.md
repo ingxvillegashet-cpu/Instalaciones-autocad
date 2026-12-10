@@ -2,6 +2,16 @@
 
 El número de versión aparece al cargar la aplicación ("IHS v2.2.0 cargado") y en el menú principal (comando IHS).
 
+## v2.2.7 – 10 dic 2026
+
+**Cálculo pluvial completo: rejillas, registros y varias descargas** (motor 2.8.0, API 1.11)
+
+- **Rejillas pluviales (IHS_REJILLA) captan lluvia:** llevan área tributaria como la coladera de azotea (IHSAREA, al insertarlas, `area` en la API y `ihs:api-areas-trib` con su polígono en IP-AREA-TRIB) y entran al cálculo con Q = C·i·A/3600. Antes el motor no las veía y les dejaba el diámetro mínimo.
+- **Registros en el pluvial:** el registro ya no se manda siempre como sanitario; el motor lo pone en el albañal (sanitario o pluvial) que pase más cerca. Antes, en una red pluvial salían «Registro sanitario lejos de la tubería» y «albañal sin registros».
+- **Varias descargas en una corrida (sanitario y pluvial):** cada descarga calcula la red que le llega y los resultados se juntan (informe, diámetros, registros, memoria con una línea por descarga). Antes solo se calculaba hacia la última descarga y lo demás quedaba «sin descarga». En agua y gas sigue siendo una fuente por sistema.
+- La tabla de registros dice «pluviales», «sanitarios» o los dos, según lo calculado.
+- El motor cambia de versión: INSTALAR.bat lo recompila solo.
+
 ## v2.2.6 – 9 dic 2026
 
 **Criterios de cálculo dentro de AutoCAD** (motor sin cambios)

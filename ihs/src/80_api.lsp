@@ -18,7 +18,7 @@
 ;;;  Nada de este archivo usa el modelador 3D (sin sólidos, regiones ni superficies).
 ;;; ===========================================================================
 
-(setq *ihs-api-ver* "1.10")
+(setq *ihs-api-ver* "1.11")
 (setq *ihs-api* nil)
 (setq *ihs-api-opts* nil)
 (setq *ihs-api-avisos* nil)
@@ -419,7 +419,7 @@
         (setq atts (cons (cons (car a) v) atts)))))
   (setq e (ihs:insertar n p ang (ihs:fe) (ihs:simb-capa n) atts))
   (ihs:attr-legible e)
-  (if (= n "IHS_COLPL")
+  (if (member n *ihs-captan*)
     (ihs:area-put e (ihs:api-num (ihs:api-get opts "area" nil) (ihs:cfg "AREACP" 50.0))))
   (if (member n *ihs-real-valv*)
     (ihs:vvert-put e (ihs:api-sino (ihs:api-get opts "vertical" nil))))
@@ -1122,7 +1122,7 @@
 ;;; ---------------------------------------------------------------------------
 ;;;  MODIFICAR UN SÍMBOLO IHS YA INSERTADO (conserva handle, punto y conexiones)
 ;;;  (ihs:api-simb-mod handle opts)
-;;;   opts: area (m2, solo IHS_COLPL), atts (("TAG" . "valor") ...)
+;;;   opts: area (m2, solo IHS_COLPL o IHS_REJILLA), atts (("TAG" . "valor") ...)
 ;;; ---------------------------------------------------------------------------
 (defun ihs:api-simb-mod (h opts / e nm a ua ant)
   (setq e (ihs:api-ent h) nm (if (= (cdr (assoc 0 (entget e))) "INSERT") (ihs:blk-ihs e)))
@@ -1139,20 +1139,20 @@
           (ihs:api-aviso (strcat nm " no tiene el atributo " (car x) "."))))
       (ihs:setatts e ua)))
   (if a
-    (cond ((/= nm "IHS_COLPL") (ihs:api-falla "«area» solo aplica a la coladera pluvial IHS_COLPL."))
+    (cond ((not (member nm *ihs-captan*)) (ihs:api-falla "«area» solo aplica a la coladera pluvial IHS_COLPL o a la rejilla IHS_REJILLA."))
           ((<= (setq a (ihs:api-num a 0.0)) 0.0) (ihs:api-falla "«area» debe ser mayor que cero (m2)."))
           (T (ihs:area-put e a))))
   (ihs:api-obj
     (append (list (cons "handle" (ihs:handle e)) (cons "nombre" nm)
                   (cons "atributos" (ihs:api-obj (ihs:getatts e))))
-            (if (= nm "IHS_COLPL")
+            (if (member nm *ihs-captan*)
               (list (cons "area_anterior_m2" (if ant (ihs:api-r ant)))
                     (cons "area_m2" (if (ihs:area-get e) (ihs:api-r (ihs:area-get e)))))))))
 
 ;;; ---------------------------------------------------------------------------
 ;;;  ÁREAS TRIBUTARIAS DE COLADERAS PLUVIALES
 ;;;  (ihs:api-areas-trib opts)
-;;;   Una polilínea cerrada por coladera en la capa «capa» (IP-AREA-TRIB), con la IHS_COLPL dentro
+;;;   Una polilínea cerrada por coladera en la capa «capa» (IP-AREA-TRIB), con la IHS_COLPL o IHS_REJILLA dentro
 ;;;   (por su punto de inserción). A cada coladera le toca el área del polígono que la contiene.
 ;;;   No se asigna si el polígono tiene 0 o varias coladeras, ni si la coladera cae en dos polígonos.
 ;;;   opts: capa ("IP-AREA-TRIB"), aplicar (T escribe las áreas; por omisión solo informa),
@@ -1171,9 +1171,9 @@
   (if (setq ss (ssget "_X" '((0 . "INSERT") (410 . "Model"))))
     (repeat (setq i (sslength ss))
       (setq e (ssname ss (setq i (1- i))))
-      (if (= (ihs:blk-ihs e) "IHS_COLPL")
+      (if (member (ihs:blk-ihs e) *ihs-captan*)
         (setq cols (cons (list e (cdr (assoc 10 (entget e)))) cols)))))
-  (if (not cols) (ihs:api-falla "No hay coladeras pluviales IHS_COLPL en el dibujo."))
+  (if (not cols) (ihs:api-falla "No hay coladeras pluviales IHS_COLPL ni rejillas IHS_REJILLA en el dibujo."))
   ;; qué coladeras hay en cada polígono
   (setq pc (mapcar '(lambda (d) (cons d (vl-remove-if-not '(lambda (c) (ihs:api-dentro (cadr c) (nth 5 d))) cols)))
                    polis))
@@ -1261,7 +1261,7 @@
          (setq sims (cons (ihs:api-obj (append (list (cons "handle" (ihs:handle e)) (cons "nombre" nm)
                                              (cons "pt" (ihs:api-ptj (cdr (assoc 10 ed))))
                                              (cons "atributos" (ihs:api-obj (ihs:getatts e))))
-                                       (if (= nm "IHS_COLPL")   ; área que capta (nil = sin capturar)
+                                       (if (member nm *ihs-captan*)   ; área que capta (nil = sin capturar)
                                          (list (cons "area_m2" (if (setq x (ihs:area-get e)) (ihs:api-r x)))))))
                           sims))))))
   (ihs:api-obj (list (cons "tuberias" tubs) (cons "salidas" sals) (cons "simbolos" sims) (cons "registros" regs)

@@ -448,7 +448,12 @@ def _seccion_desague(doc, pr, res, sis, num):
     raiz = pr.nod.get(r.get("raiz")) if r.get("raiz") else None
     if raiz is None:
         raiz = next((n for n in pr.d["nodos"] if n["sis"] == sis and n["tipo"] == "fuente"), None)
-    if raiz is not None:
+    if r.get("redes"):
+        doc.add_heading("Descargas", 3)
+        for x in r["redes"]:
+            doc.add_paragraph(f"{x['nombre']}: total {x['total']:.2f} {'UD' if sis == 'san' else 'l/s'}; la "
+                              f"plantilla del albañal llega a {x['prof_llegada']:.2f} m bajo el piso.")
+    elif raiz is not None:
         doc.add_heading("Descarga", 3)
         nom = next((f[1] for f in K.FUENTES[sis] if f[0] == raiz.get("fuente")), "Descarga")
         doc.add_paragraph(f"{nom} en {pr.niv[raiz['nivel']]['nombre']}: total {r.get('total', 0):.2f} "
