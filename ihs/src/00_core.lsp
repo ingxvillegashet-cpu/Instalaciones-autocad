@@ -5,7 +5,7 @@
 ;;;  Comando principal: IHS
 ;;; ===========================================================================
 (vl-load-com)
-(setq *ihs-ver* "2.2.6")
+(setq *ihs-ver* "2.2.7")
 (setq *ihs-acad* (vlax-get-acad-object))
 (defun ihs:doc () (vla-get-activedocument *ihs-acad*))
 (defun ihs:space () (vla-get-block (vla-get-activelayout (ihs:doc))))

@@ -6,7 +6,7 @@
 ;;;  Comando principal: IHS
 ;;; ===========================================================================
 (vl-load-com)
-(setq *ihs-ver* "2.2.6")
+(setq *ihs-ver* "2.2.7")
 (setq *ihs-acad* (vlax-get-acad-object))
 (defun ihs:doc () (vla-get-activedocument *ihs-acad*))
 (defun ihs:space () (vla-get-block (vla-get-activelayout (ihs:doc))))
@@ -5368,7 +5368,8 @@ La capa " lay " estaba bloqueada y no dejaba poner los datos del símbolo: se de
   (write-line (strcat "\"columnas\":[" (ihs:join (reverse (nth 4 ent)) ",") "],") fh)
   ;; parámetros y opciones
   (write-line (strcat "\"parametros\":"
-                      (ihs:jobj (append (list (cons "gas_tipo" (if hay-gn 1 0))
+                      (ihs:jobj (append (ihs:crit-pares)
+                                        (list (cons "gas_tipo" (if hay-gn 1 0))
                                               (cons "gas_medidor" (if (ihs:cfg "GASMED" nil) 1 0))
                                               ;; baja presión: 0 = Dr. Pole (NOM-004), 1 = Renouard lineal
                                               (cons "gas_metodo_baja" (if (ihs:cfg "GASREN" nil) 1 0))
@@ -6132,6 +6133,99 @@ Consumo diario del dibujo: " (nth 1 l) " L/día."))))
              (princ "\nListo: al recalcular se vuelve a preguntar el modelo."))
       (princ "\nEse objeto no tiene calentador escogido.")))
   (ihs:end))
+
+;;; ---- 46_criterios.lsp ----
+;;; ===========================================================================
+;;;  CRITERIOS DE CÁLCULO (IHSCRITERIOS, también desde IHSCONFIG)
+;;;   Archivo GENERADO por tools/gen_criterios.py desde motor/catalogos.py: no editar a mano.
+;;;   Cada criterio cambiado se guarda en el dibujo como «P:clave» y se manda al motor en «parametros».
+;;; ===========================================================================
+(setq *ihs-criterios*
+  (list
+    (list "Agua"
+     (list "norma" "Norma (0 práctica general, 1 INIFED, 2 NTC CDMX)" 0.0)
+     (list "friccion_agua" "Fricción en agua (0 Darcy-Weisbach, 1 Manning)" 0.0)
+     (list "vmax_af" "Velocidad máxima agua fría (m/s)" 2.0)
+     (list "vmax_ac" "Velocidad máxima agua caliente (m/s)" 2.0)
+     (list "vmax_pci" "Velocidad máxima contra incendio (m/s)" 3.0)
+     (list "ploc_af" "Pérdidas locales agua fría (% de fricción)" 25.0)
+     (list "ploc_ac" "Pérdidas locales agua caliente (%)" 25.0)
+     (list "ploc_pci" "Pérdidas locales contra incendio (%)" 20.0)
+     (list "di_min" "Diámetro interior mínimo (mm)" 12.0)
+     (list "nu_af" "Viscosidad agua fría (m²/s)" 1.01e-6)
+     (list "nu_ac" "Viscosidad agua caliente (m²/s)" 4.75e-7)
+     (list "dp_calentador" "Pérdida en el calentador (m.c.a.)" 2.0))
+    (list "Normativa (INIFED, NTC CDMX) y avisos"
+     (list "vmax_flux" "Velocidad máxima con fluxómetro, INIFED (m/s)" 3.0)
+     (list "n_agua" "n de Manning para agua a presión" 0.009)
+     (list "p_reductora" "Presión para válvula reductora (m.c.a.)" 40.0)
+     (list "l_retorno" "Longitud para retorno de agua caliente (m)" 25.0)
+     (list "vent_extra" "Ventilación: longitud adicional sobre la bajada (m)" 1.0)
+     (list "area_construida" "Área construida para hidrantes simultáneos, NTC (m²)" 0.0))
+    (list "Almacenamiento y bombeo"
+     (list "alm_dias_tinaco" "Reserva en tinaco por gravedad (días)" 1.0)
+     (list "bomba_eta" "Eficiencia de la bomba (%)" 60.0)
+     (list "bomba_dif" "Hidroneumático: diferencial arranque-paro (m.c.a.)" 14.0)
+     (list "bomba_arranques" "Hidroneumático: arranques por hora para el tanque precargado" 20.0)
+     (list "vv_q_min" "Presión constante (variador): gasto mínimo, un mueble (l/min)" 6.0))
+    (list "Calentador"
+     (list "cal_servicios" "Calentador de paso: servicios simultáneos (0 = automático)" 0.0)
+     (list "cal_dT_paso" "Calentador de paso: incremento de temperatura (°C)" 25.0)
+     (list "cal_dT_dep" "Calentador de depósito: incremento de temperatura (°C)" 45.0)
+     (list "cal_eficiencia" "Eficiencia del calentador (%)" 80.0))
+    (list "Retorno de agua caliente"
+     (list "ret_aislado" "Retorno: red de ida aislada (1 sí, 0 no)" 1.0)
+     (list "ret_T_agua" "Retorno: temperatura del agua (°C)" 55.0)
+     (list "ret_T_amb" "Retorno: temperatura ambiente (°C)" 20.0)
+     (list "ret_dT" "Retorno: caída de temperatura permitida (°C)" 5.0)
+     (list "ret_q_min" "Retorno: gasto mínimo de recirculación (l/min)" 2.0)
+     (list "ret_vmax" "Retorno: velocidad máxima (m/s)" 1.0)
+     (list "ret_di_min" "Retorno: diámetro interior mínimo (mm)" 12.0)
+     (list "ret_h_extra" "Retorno: carga adicional por válvulas (m)" 1.0))
+    (list "Alturas de tubería"
+     (list "h_af" "Altura de tubería AF sobre piso (m)" 0.3)
+     (list "h_ac" "Altura de tubería AC sobre piso (m)" 0.3)
+     (list "h_san" "Altura de tubería sanitaria (m)" -0.3)
+     (list "h_pluv" "Altura de tubería pluvial (m)" -0.2)
+     (list "h_gas" "Altura de tubería de gas (m)" 0.3)
+     (list "h_pci" "Altura de tubería contra incendio (m)" 2.6))
+    (list "Sanitario y pluvial"
+     (list "pend_san" "Pendiente sanitaria por omisión (%)" 2.0)
+     (list "pend_pluv" "Pendiente pluvial por omisión (%)" 1.0)
+     (list "reg_dist_max" "Distancia máxima entre registros (m)" 10.0)
+     (list "car_ciclo" "Cárcamo: ciclo mínimo de la bomba (min)" 15.0)
+     (list "car_eta" "Cárcamo: eficiencia de la bomba (%)" 50.0)
+     (list "car_dmin" "Cárcamo: diámetro mínimo de impulsión (mm)" 50.0)
+     (list "car_h_extra" "Cárcamo: carga adicional (m)" 1.5)
+     (list "lluvia_C" "Coeficiente de escurrimiento C" 0.95)
+     (list "pluv_llenado" "Tirante de diseño pluvial y/D" 0.75))
+    (list "Gas"
+     (list "gas_metodo_alta" "Método alta presión (0 = NOM factor Fa, 1 = Renouard)" 0.0)
+     (list "gas_P_baja_LP" "Presión baja regulada LP sin medidor (g/cm²)" 27.91)
+     (list "gas_P_baja_LP_med" "Presión baja regulada LP con medidor (g/cm²)" 29.16)
+     (list "gas_P_baja_GN" "Presión baja regulada natural (g/cm²)" 18.0)
+     (list "gas_dp_baja" "Caída máxima baja presión sin medidor (%)" 5.0)
+     (list "gas_dp_baja_med" "Caída máxima baja presión con medidor (%)" 9.0)
+     (list "gas_dp_alta" "Caída máxima alta presión (%)" 10.0)
+     (list "gas_PCS_LP" "Poder calorífico LP (kWh/m³)" 26.04)
+     (list "gas_PCS_GN" "Poder calorífico natural (kWh/m³)" 10.5)
+     (list "gas_S_LP" "Densidad relativa LP" 1.52)
+     (list "gas_S_GN" "Densidad relativa natural" 0.6)
+     (list "gas_vmax_alta" "Velocidad máxima alta presión (m/s)" 20.0)
+     (list "pole_C" "Constante para Fb fuera de tabla (Fb = C/D^5, D en cm)" 2.314))
+    (list "Colores en el plano"
+     (list "ver_va1" "Agua: velocidad baja hasta (m/s)" 0.5)
+     (list "ver_va2" "Agua: velocidad recomendable hasta (m/s)" 1.5)
+     (list "ver_va3" "Agua: velocidad alta hasta (m/s)" 2.0)
+     (list "ver_vd1" "Desagüe: velocidad de autolimpieza (m/s)" 0.6)
+     (list "ver_vd2" "Desagüe: velocidad máxima (m/s, MAPAS tabla 3.2)" 5.0)
+     (list "ver_vg1" "Gas: velocidad baja hasta (m/s)" 5.0)
+     (list "ver_vg2" "Gas: velocidad media hasta (m/s)" 10.0)
+     (list "ver_vg3" "Gas: velocidad máxima (m/s)" 20.0)
+     (list "ver_p1" "Agua: presión insuficiente bajo (m.c.a.)" 3.0)
+     (list "ver_p2" "Agua: presión baja hasta (m.c.a.)" 7.0)
+     (list "ver_p3" "Agua: presión adecuada hasta (m.c.a.)" 25.0)
+     (list "ver_p4" "Agua: presión alta hasta (m.c.a.)" 40.0))))
 
 ;;; ---- 47_nicho.lsp ----
 ;;; ===========================================================================
@@ -7770,6 +7864,7 @@ Consumo diario del dibujo: " (nth 1 l) " L/día."))))
   "      : text { key = \"ndepinfo\"; width = 40; }"
   "      : text { label = \"Presión 0 = la mínima de cada mueble.\"; }"
   "      : text { label = \"Habitantes 0 = el valor del programa.\"; }"
+  "      : button { key = \"crit\"; label = \"Criterios de cálculo...\"; }"
   "    }"
   "    : boxed_column { label = \"Datos para el cajetín\";"
   "      : edit_box { key = \"PROY\";  label = \"Proyecto / obra\"; edit_width = 36; }"
@@ -7880,6 +7975,21 @@ Consumo diario del dibujo: " (nth 1 l) " L/día."))))
   "      : button { key = \"cancel\"; label = \"Cerrar\"; is_cancel = true; }"
   "    }"
   "  }"
+  "}"
+  ""
+  "ihs_crit : dialog {"
+  "  label = \"IHS - Criterios de cálculo\";"
+  "  : popup_list { key = \"grp\"; label = \"Grupo\"; edit_width = 44; }"
+  "  : list_box { key = \"lst\"; width = 100; height = 20; tabs = \"64 80\"; tab_truncate = true; }"
+  "  : row {"
+  "    : edit_box { key = \"val\"; label = \"Valor\"; edit_width = 14; }"
+  "    : button { key = \"cambiar\"; label = \"Cambiar\"; fixed_width = true; }"
+  "    : button { key = \"omision\"; label = \"Valor por omisión\"; fixed_width = true; }"
+  "    : button { key = \"todos\"; label = \"Todos por omisión\"; fixed_width = true; }"
+  "  }"
+  "  : text { key = \"info\"; width = 100; }"
+  "  : text { label = \"* = cambiado en este dibujo. Se guardan en el DWG y se usan en IHSCALCULAR.\"; }"
+  "  ok_cancel;"
   "}"))
 
 ;;; ---- 70_interfaz.lsp ----
@@ -8133,6 +8243,7 @@ Consumo diario del dibujo: " (nth 1 l) " L/día."))))
   (set_tile "dotacion" (rtos (ihs:cfg "DOTACION" 150.0) 2 0))
   (set_tile "diasres" (rtos (ihs:cfg "DIASRES" 2.0) 2 1))
   (set_tile "ndepinfo" (strcat "Claves de departamento en los muebles: " (itoa (ihs:deptos-contar))))
+  (action_tile "crit" "(ihs:dlg-criterios)")
   (action_tile "accept"
     (strcat "(progn"
             " (ihs:setcfg \"PMINPROY\" (max 0.0 (atof (get_tile \"pminproy\"))))"
@@ -8186,6 +8297,86 @@ Consumo diario del dibujo: " (nth 1 l) " L/día."))))
                      ", LTSCALE=" (rtos (getvar "LTSCALE") 2 4)))))
   (ihs:end))
 
+;;; ---------------------------------------------------------------------------
+;;;  IHSCRITERIOS: criterios de cálculo del motor (velocidades, pérdidas, retorno, calentador, bombas,
+;;;  cárcamo, gas, alturas, colores). Tabla en 46_criterios.lsp; cada cambio queda en el dibujo como «P:clave».
+;;; ---------------------------------------------------------------------------
+(defun ihs:crit-lista (/ r) (foreach g *ihs-criterios* (setq r (append r (cdr g)))) r)
+(defun ihs:crit-def (k / r) (foreach c (ihs:crit-lista) (if (= (car c) k) (setq r (caddr c)))) r)
+;; valor guardado en el dibujo o nil (= el del programa)
+(defun ihs:crit-get (k / v) (setq v (ihs:cfg (strcat "P:" k) nil)) (if (numberp v) (float v)))
+(defun ihs:crit-set (k v / d)
+  (setq d (ihs:crit-def k))
+  (ihs:setcfg (strcat "P:" k) (if (and (numberp v) d (not (equal (float v) d (* 1e-9 (max 1.0 (abs d)))))) (float v))))
+;; número sin perder decimales (viscosidades 1e-6): texto para el cuadro y para el JSON
+(defun ihs:crit-txt (x / s)
+  (setq x (float x))
+  (if (and (/= x 0.0) (< (abs x) 0.001))
+    (setq s (rtos x 1 6))
+    (progn
+      (setq s (rtos x 2 6))
+      (if (vl-string-search "." s) (setq s (vl-string-right-trim "." (vl-string-right-trim "0" s))))))
+  (cond ((= (substr s 1 1) ".") (strcat "0" s))
+        ((wcmatch s "-.*") (strcat "-0" (substr s 2)))
+        (T s)))
+;; pares para «parametros» del motor: criterios cambiados + lluvia y % de conexiones de gas de IHSCONFIG
+(defun ihs:crit-pares (/ r v)
+  (setq r (list (cons "lluvia_i" (strcat "@" (ihs:crit-txt (ihs:cfg "LLUVIA" 100.0))))
+                (cons "gas_leq" (strcat "@" (ihs:crit-txt (ihs:cfg "GASCONX" 20.0))))))
+  (foreach c (ihs:crit-lista)
+    (if (setq v (ihs:crit-get (car c))) (setq r (cons (cons (car c) (strcat "@" (ihs:crit-txt v))) r))))
+  (reverse r))
+
+;; número escrito por el usuario: decimal o científico (1.01e-6); nil si no es número
+(defun ihs:crit-num (s) (setq s (vl-string-trim " " s)) (cond ((distof s 2)) ((distof s 1))))
+(defun ihs:dlg-criterios (/ id tmp g ver sel ok)
+  ;; tmp: valores de trabajo (clave . valor o nil); se guardan al Aceptar
+  (setq tmp (mapcar '(lambda (c) (cons (car c) (ihs:crit-get (car c)))) (ihs:crit-lista)) g 0 sel 0)
+  (setq id (ihs:dcl-id))
+  (if (not (new_dialog "ihs_crit" id)) (progn (unload_dialog id) (exit)))
+  (ihs:fill "grp" (mapcar 'car *ihs-criterios*))
+  (defun ver (/ cs)
+    (setq cs (cdr (nth g *ihs-criterios*)))
+    (ihs:fill "lst" (mapcar '(lambda (c / v)
+                               (setq v (cdr (assoc (car c) tmp)))
+                               (strcat (if v "* " "   ") (cadr c) "\t" (ihs:crit-txt (if v v (caddr c)))
+                                       "\t(omisión " (ihs:crit-txt (caddr c)) ")"))
+                            cs))
+    (setq sel (min sel (1- (length cs))))
+    (set_tile "lst" (itoa sel))
+    (set_tile "val" (ihs:crit-txt (cond ((cdr (assoc (car (nth sel cs)) tmp))) ((caddr (nth sel cs))))))
+    (set_tile "info" (cadr (nth sel cs))))
+  (defun ihs:crit-actual () (nth sel (cdr (nth g *ihs-criterios*))))
+  (set_tile "grp" "0")
+  (ver)
+  (action_tile "grp" "(setq g (atoi $value) sel 0) (ver)")
+  (action_tile "lst" "(setq sel (atoi $value)) (ver)")
+  (action_tile "cambiar"
+    (strcat "(if (ihs:crit-num (get_tile \"val\"))"
+            " (progn (setq tmp (subst (cons (car (ihs:crit-actual)) (ihs:crit-num (get_tile \"val\")))"
+            "                         (assoc (car (ihs:crit-actual)) tmp) tmp))"
+            "        (if (equal (cdr (assoc (car (ihs:crit-actual)) tmp)) (caddr (ihs:crit-actual)) 1e-12)"
+            "          (setq tmp (subst (cons (car (ihs:crit-actual)) nil) (assoc (car (ihs:crit-actual)) tmp) tmp)))"
+            "        (ver))"
+            " (set_tile \"info\" \"Escriba un número (por ejemplo 2.5 o 1.01e-6).\"))"))
+  (action_tile "omision"
+    "(setq tmp (subst (cons (car (ihs:crit-actual)) nil) (assoc (car (ihs:crit-actual)) tmp) tmp)) (ver)")
+  (action_tile "todos" "(setq tmp (mapcar '(lambda (x) (cons (car x) nil)) tmp)) (ver)")
+  (action_tile "accept" "(setq ok T) (done_dialog 1)")
+  (start_dialog)
+  (unload_dialog id)
+  (if ok
+    (progn
+      (foreach x tmp (ihs:crit-set (car x) (cdr x)))
+      (princ (strcat "\nCriterios de cálculo guardados en el dibujo: "
+                     (itoa (length (vl-remove-if-not 'cdr tmp))) " distinto(s) del valor del programa."))))
+  ok)
+
+(defun c:IHSCRITERIOS ()
+  (ihs:start '())
+  (ihs:dlg-criterios)
+  (ihs:end))
+
 ;;; Estilo de acotación IHS
 (defun ihs:dimestilo (/ fe)
   (setq fe (ihs:fe))
@@ -8234,7 +8425,7 @@ Consumo diario del dibujo: " (nth 1 l) " L/día."))))
     ("Rótulo con &elipse (Ø y gasto)" "IHSROTULO") ("Tubería a grosor &real (plano final)" "IHSREAL") ("De&talles tipo..." "IHSDETALLE") ("--")
     ("Cálculos por &sistema" (("Cálculo hidráulico (Hunter)" "IHSCALCAF") ("Cálculo sanitario (UD)" "IHSCALCSAN")
                               ("Cálculo pluvial" "IHSCALCPLU") ("Cálculo gas L.P. (Pole)" "IHSCALCGAS")))
-    ("&Nudos (tees) y puntos de revisión" "IHSNUDOS") ("&CALCULAR TODO con Instalaciones NTC" "IHSCALCULAR")
+    ("&Nudos (tees) y puntos de revisión" "IHSNUDOS") ("C&riterios de cálculo..." "IHSCRITERIOS") ("&CALCULAR TODO con Instalaciones NTC" "IHSCALCULAR")
     ("Ubicar motor de cálculo..." "IHSMOTOR") ("--")
     ("Doc&umentación" (("Cuadro de simbología" "IHSSIMBOLOGIA") ("Notas generales" "IHSNOTAS") ("Tablas de referencia" "IHSTABLAS")
                        ("Cédula de materiales" "IHSCEDULA") ("Recuadro de re&visión" "IHSREVISION")
@@ -8359,6 +8550,7 @@ Consumo diario del dibujo: " (nth 1 l) " L/día."))))
       "IHSAREA        Área de azotea (m2) que capta cada coladera pluvial, para el cálculo con IHSCALCULAR"
       "IHSCALCGAS     Caída de presión gas L.P. por tramos, fórmula de Pole (NOM-004-SEDG)"
       "IHSNIVELES     Marcos de planta: nombre, N.P.T., entrepiso y punto base común por nivel"
+      "IHSCRITERIOS   Criterios de cálculo (velocidades, pérdidas, retorno, calentador, bombas, gas...) guardados en el dibujo"
       "IHSCALCULAR    Calcula TODA la red con Instalaciones NTC y regresa Ø, registros, presiones,"
       "               marcas de revisión, memoria Word y proyecto .hidro"
       "IHSMOTOR       Ubica ihs_puente.exe (o ihs_puente.py y el comando de Python)"

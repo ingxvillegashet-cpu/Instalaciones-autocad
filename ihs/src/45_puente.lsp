@@ -329,7 +329,8 @@
   (write-line (strcat "\"columnas\":[" (ihs:join (reverse (nth 4 ent)) ",") "],") fh)
   ;; parámetros y opciones
   (write-line (strcat "\"parametros\":"
-                      (ihs:jobj (append (list (cons "gas_tipo" (if hay-gn 1 0))
+                      (ihs:jobj (append (ihs:crit-pares)
+                                        (list (cons "gas_tipo" (if hay-gn 1 0))
                                               (cons "gas_medidor" (if (ihs:cfg "GASMED" nil) 1 0))
                                               ;; baja presión: 0 = Dr. Pole (NOM-004), 1 = Renouard lineal
                                               (cons "gas_metodo_baja" (if (ihs:cfg "GASREN" nil) 1 0))

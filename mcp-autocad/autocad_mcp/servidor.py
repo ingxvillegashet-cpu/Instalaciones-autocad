@@ -404,7 +404,8 @@ def ihs_borrar(handles: list[str]) -> dict:
 @app.tool()
 def ihs_configurar(valores: dict[str, Any]) -> dict:
     """Cambia la configuración IHS del dibujo, p. ej. {"ESC": 50} (escala), {"UNI": "m"}, {"UMC": "PUB"} (unidades
-    mueble públicas). Devuelve los valores anteriores."""
+    mueble públicas). Criterios de cálculo del motor (como IHSCRITERIOS): {"P:vmax_af": 2.5}, {"P:ploc_af": 30},
+    {"P:norma": 2}; claves en ihs/src/46_criterios.lsp. Devuelve los valores anteriores."""
     return _ejecutar(forma("ihs:api-config", valores))
 
 
